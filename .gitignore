@@ -1,0 +1,43 @@
+# Local configuration. Copy config.example.json to config.json and edit it.
+# This file holds host-specific addresses and must never be committed.
+/config.json
+
+# Remember-me sessions (hashed IDs only, but still auth-adjacent).
+/sessions.json
+
+# Manual poster identifications, keyed by torrent hash.
+/artwork.json
+/artwork.json.tmp
+
+# Remote Jellyfin accounts, tokens, and queued jobs.
+/remote.json
+/remote.json.tmp
+/remote-jobs.json
+/remote-jobs.json.tmp
+
+# Build output
+/mtview.exe
+/dist/
+*.exe
+*.exe~
+*.test
+
+# Go
+/vendor/
+
+# Runtime artefacts
+*.log
+*.pid
+
+# Editors and OS cruft
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*~
+
+# Never commit secrets
+*.env
+.env

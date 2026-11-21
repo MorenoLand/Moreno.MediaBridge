@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101010">
+<title>{{TITLE}}</title>
+<!-- Resolve assets and API calls relative to this page, so the app works
+     whether it is served from / or mounted under a reverse-proxy prefix such
+     as /_trans/. Pair this with a trailing slash on the prefix. -->
+<base href="./">
+<link rel="stylesheet" href="style.css?v={{ASSET_V}}">
+<link rel="icon" href="favicon.ico" sizes="any">
+</head>
+<body{{BODY_ATTRS}}>
+
+<!-- Login -->
+<section id="login-view" class="view" hidden>
+  <div class="login-wrap">
+
+    <form id="login-form" class="login-card" autocomplete="on" novalidate>
+      <img src="favicon.ico" class="login-logo" alt="" aria-hidden="true">
+      <h2 id="login-heading">Sign in with Jellyfin</h2>
+
+      <!-- Sign-in method switch. Rendered only when Transmission auth is
+           actually available; the server decides, so the page never offers a
+           method that would be refused. -->
+      <div class="auth-switch" id="auth-switch" role="tablist" aria-label="Sign-in method" hidden>
+        <span class="tab-ink" id="auth-ink" aria-hidden="true"></span>
+        <button type="button" role="tab" id="auth-tab-jelly" data-method="jelly" aria-selected="true">Jellyfin</button>
+        <button type="button" role="tab" id="auth-tab-trans" data-method="trans" aria-selected="false">Transmission</button>
+      </div>
+
+      <label for="username">Username</label>
+      <div class="field">
+        <span class="field-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+        </span>
+        <input id="username" name="username" type="text" autocomplete="username"
+               autocapitalize="none" spellcheck="false" placeholder="Your Jellyfin username" required>
+      </div>
+
+      <label for="password">Password</label>
+      <div class="field">
+        <span class="field-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+               stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+            <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+          </svg>
+        </span>
+        <input id="password" name="password" type="password"
+               autocomplete="current-password" placeholder="Your Jellyfin password" required>
+        <button type="button" id="toggle-password" class="reveal"
+                aria-label="Show password" aria-pressed="false" title="Show password" tabindex="-1">
+          <svg class="icon-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path>
+            <circle cx="12" cy="12" r="3"></circle>
+          </svg>
+          <svg class="icon-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M10.6 6.2A9.9 9.9 0 0 1 12 6c6.5 0 10 6 10 6a17.6 17.6 0 0 1-2.7 3.5"></path>
+            <path d="M6.6 6.6A17.5 17.5 0 0 0 2 12s3.5 6 10 6a9.7 9.7 0 0 0 4.2-.9"></path>
+            <path d="m3 3 18 18"></path>
+          </svg>
+        </button>
+      </div>
+
+      <p id="login-error" class="error" role="alert" hidden></p>
+
+      <label class="remember"><input id="remember" type="checkbox"> Remember me</label>
+
+      <button type="submit" id="login-button" class="submit">
+        <svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="11" width="18" height="10" rx="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <span id="login-button-label">Sign in</span>
+        <span class="spinner" aria-hidden="true"></span>
+      </button>
+      <p class="login-hint">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+             stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10Z"></path>
+          <path d="m9 12 2 2 4-4"></path>
+        </svg>
+        <span id="login-note">Uses your Jellyfin account. Nothing is stored here.</span>
+      </p>
+    </form>
+
+  </div>
+</section>
+
+<!-- Dashboard -->
+<section id="dash-view" class="view wide" hidden>
+  <div id="toolbar" class="toolbar" role="toolbar" aria-label="Transfer controls" hidden>
+    <button type="button" id="view-toggle" title="Toggle card view"><span data-icon="grid"></span></button>
+    <span class="tb-sep"></span>
+    <button type="button" data-action="resume" title="Start selected"><span data-icon="play"></span><span>Start</span></button>
+    <button type="button" data-action="pause" title="Pause selected"><span data-icon="pause"></span><span>Pause</span></button>
+    <button type="button" data-action="verify" title="Verify local data"><span data-icon="check"></span><span>Verify</span></button>
+    <button type="button" data-action="reannounce" title="Ask trackers for peers"><span data-icon="refresh"></span><span>Trackers</span></button>
+    <span class="tb-sep"></span>
+    <button type="button" data-action="move-up" title="Move up in queue"><span data-icon="chevUp"></span></button>
+    <button type="button" data-action="move-down" title="Move down in queue"><span data-icon="chevDown"></span></button>
+    <button type="button" data-action="move-top" title="Move to top"><span data-icon="chevsUp"></span></button>
+    <button type="button" data-action="move-bottom" title="Move to bottom"><span data-icon="chevsDown"></span></button>
+    <span class="tb-sep"></span>
+    <button type="button" data-action="stop-seeding" class="danger" title="Stop all seeding and enforce ratio 0"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"></circle><path d="m5.6 5.6 12.8 12.8"></path></svg></span><span>No seed</span></button>
+    <button type="button" data-action="remove" class="danger" title="Remove selected (keep data)"><span data-icon="trash"></span><span>Remove</span></button>
+    <span class="tb-sep"></span>
+    <button type="button" data-action="arr-refresh" id="arr-refresh" title="Ask Radarr and Sonarr to re-check their download folders and import anything they recognise" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></span><span>Re-scan</span></button>
+    <button type="button" data-action="arr-regrab" id="arr-regrab" title="Ask Radarr and Sonarr to search again for downloads whose file is missing" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-4.3-4.3"></path><circle cx="11" cy="11" r="7"></circle></svg></span><span>Re-grab</span></button>
+    <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
+    <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
+    <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
+    <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
+  </div>
+
+  <div class="filterbar">
+    <ul id="filters" class="filters"><span class="filter-ink" id="filter-ink" aria-hidden="true"></span></ul>
+    <div class="search-wrap filter-search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7"></circle>
+        <path d="m21 21-4.3-4.3"></path>
+      </svg>
+      <input id="search" type="search" placeholder="Filter torrents…" spellcheck="false"
+             aria-label="Filter torrents">
+      <button type="button" id="search-clear" class="search-clear" title="Clear filter" aria-label="Clear filter" hidden>
+        <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+      </button>
+    </div>
+    <div class="card-sort" id="card-sort" hidden>
+      <select id="card-sort-key" aria-label="Sort cards by">
+        <option value="">Default order</option>
+        <option value="name">Name</option>
+        <option value="status">Status</option>
+        <option value="done">Progress</option>
+        <option value="size">Size</option>
+        <option value="seeds">Seeders</option>
+        <option value="down">Download speed</option>
+        <option value="up">Upload speed</option>
+      </select>
+      <button type="button" id="card-sort-dir" class="sort-dir" title="Reverse order" aria-label="Reverse sort order"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M8 4 4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"></path></svg></span></button>
+    </div>
+  </div>
+
+  <div class="main">
+      <div id="clipboard-prompt" class="clipboard-prompt" hidden>
+        <span>Detect magnet links from the clipboard?</span>
+        <button type="button" id="clipboard-enable" class="primary-btn">Enable</button>
+        <button type="button" id="clipboard-dismiss" class="ghost-btn">Not now</button>
+      </div>
+      <p id="banner" class="banner" role="alert" hidden></p>
+      <div class="table-wrap">
+        <table id="table" aria-label="Transfers">
+          <thead><tr id="table-head"></tr></thead>
+          <tbody id="table-body"></tbody>
+        </table>
+        <p id="empty" class="empty" hidden>Nothing to show.</p>
+      </div>
+
+      <div id="cards" class="cards" hidden aria-label="Transfers as cards"></div>
+
+      <div id="resizer" class="resizer" hidden role="separator" aria-orientation="horizontal"
+           aria-label="Resize list and details" tabindex="0"
+           title="Drag to resize · double-click to reset"></div>
+
+      <div id="details" class="details" hidden>
+        <div class="tabs" role="tablist" id="detail-tabs">
+        <span class="tab-ink" id="tab-ink" aria-hidden="true"></span>
+          <button type="button" role="tab" data-tab="general" aria-selected="true">General</button>
+          <button type="button" role="tab" data-tab="trackers" aria-selected="false">Trackers</button>
+          <button type="button" role="tab" data-tab="peers" aria-selected="false">Peers</button>
+          <button type="button" role="tab" data-tab="files" aria-selected="false">Files</button>
+          <button type="button" role="tab" data-tab="stats" aria-selected="false">Statistics</button>
+          <button type="button" role="tab" data-tab="pieces" aria-selected="false">Pieces</button>
+        </div>
+        <div id="detail-body" class="detail-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer id="statusbar" class="statusbar" aria-live="polite">
+    <span class="sb-left" id="sb-left"></span>
+    <span class="sb-right"><span id="sb-rates"></span><span class="sb-sep" aria-hidden="true"></span><button id="logout" class="link" type="button" title="Sign out">Sign out</button><span id="build-tag" class="build-tag" title="Build id — changes every update. If I quote a different one, hard-refresh.">b{{ASSET_V}}</span></span>
+  </footer>
+</section>
+
+<div id="menu" class="menu" hidden></div>
+
+<!-- Title detail overlay: opens from a card or a row, showing synopsis, cast
+     and the download's own progress and piece map. -->
+<div id="add-modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Add a download">
+    <div class="modal-head">
+      <h2>Add a download</h2>
+      <button type="button" id="add-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <form id="add-form" class="add-form">
+      <label for="add-file">Torrent file</label>
+      <div class="add-drop" id="add-drop">
+        <input type="file" id="add-file" accept=".torrent,application/x-bittorrent">
+        <p class="add-drop-hint" id="add-drop-hint">Choose a <code>.torrent</code> file, or drop one here</p>
+      </div>
+
+      <label for="add-url">…or paste a magnet link or URL</label>
+      <div class="add-url-row">
+        <input id="add-url" type="text" spellcheck="false" autocapitalize="none"
+               placeholder="magnet:?xt=urn:btih:… or https://…" aria-label="Magnet link or URL">
+        <button type="button" id="add-paste" class="ghost-btn" title="Read a magnet link from the clipboard">Paste magnet</button>
+      </div>
+
+      <p class="add-note">Saved to the daemon's default download folder. Nothing is stored by this app.</p>
+
+      <label class="remember"><input id="add-start" type="checkbox" checked> Start when added</label>
+
+      <p id="add-error" class="error" role="alert" hidden></p>
+
+      <div class="modal-foot">
+        <button type="button" id="add-cancel" class="ghost-btn">Cancel</button>
+        <button type="submit" id="add-submit" class="primary-btn">Add</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="movie-overlay" class="movie-overlay" hidden role="dialog" aria-modal="true" aria-label="Title details">
+  <div class="flip-stage">
+    <div class="case-wrap">
+      <canvas id="flip-gl" class="flip-gl" hidden aria-hidden="true"></canvas>
+      <p class="case-hint" id="case-hint" hidden>Drag to turn</p>
+    </div>
+    <div class="flip-card" id="flip-card">
+      <div class="movie-card" id="movie-card">
+        <button type="button" id="movie-close" class="icon-btn movie-close" title="Close" aria-label="Close">
+          <span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span>
+        </button>
+        <div id="movie-body" class="movie-body"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="settings-modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Transmission settings">
+    <div class="modal-head">
+      <h2>Transmission settings</h2>
+      <button type="button" id="settings-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <p class="modal-note">Only settings this daemon reports are editable. Anything it doesn't know is left untouched.</p>
+    <div class="tabs" role="tablist" id="settings-tabs">
+      <span class="tab-ink" id="settings-ink" aria-hidden="true"></span>
+      <button type="button" role="tab" data-stab="download" aria-selected="true">Download</button>
+      <button type="button" role="tab" data-stab="network" aria-selected="false">Network</button>
+      <button type="button" role="tab" data-stab="bandwidth" aria-selected="false">Bandwidth</button>
+      <button type="button" role="tab" data-stab="queue" aria-selected="false">Queue</button>
+    </div>
+    <div id="settings-body" class="settings-body"></div>
+    <div class="modal-foot">
+      <span id="settings-msg" role="status"></span>
+      <button type="button" id="settings-cancel" class="ghost-btn">Cancel</button>
+      <button type="button" id="settings-apply" class="primary-btn">Apply</button>
+    </div>
+  </div>
+</div>
+
+<!-- Sort into library: for downloads the arrs did not add. Shows what the
+     release holds, where Radarr or Sonarr would file it, and anything already
+     sitting at that path. -->
+<div id="sort-modal" class="modal" hidden>
+  <div class="modal-card sort-card" role="dialog" aria-modal="true" aria-label="Sort into library">
+    <div class="modal-head">
+      <h2>Sort into library</h2>
+      <button type="button" id="sort-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <div id="sort-body" class="sort-body"></div>
+    <div class="modal-foot">
+      <span id="sort-msg" class="sort-msg" role="status"></span>
+      <button type="button" id="sort-cancel" class="ghost-btn">Cancel</button>
+      <button type="button" id="sort-apply" class="primary-btn" disabled>Sort</button>
+    </div>
+  </div>
+</div>
+
+<!-- Identify: a manual TMDB match for the cases the release name gets wrong. -->
+<div id="identify-modal" class="modal" hidden>
+  <div class="modal-card identify-card" role="dialog" aria-modal="true" aria-label="Identify">
+    <div class="modal-head">
+      <h2>Identify</h2>
+      <button type="button" id="identify-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <form id="identify-form" class="identify-form">
+      <input id="identify-query" type="text" spellcheck="false" autocomplete="off" placeholder="Title or IMDb id">
+      <input id="identify-year" type="number" min="1900" max="2100" placeholder="Year">
+      <select id="identify-type" aria-label="Movie or series">
+        <option value="">Movie or TV</option>
+        <option value="movie">Movie</option>
+        <option value="tv">TV</option>
+        <option value="game">Game</option>
+        <option value="software">Software</option>
+      </select>
+      <button type="submit" class="primary-btn">Search</button>
+    </form>
+    <p id="identify-msg" class="sort-msg" role="status"></p>
+    <div id="identify-results" class="identify-results"></div>
+    <div class="modal-foot">
+      <button type="button" id="identify-clear" class="ghost-btn danger" hidden>Clear</button>
+      <button type="button" id="identify-cancel" class="ghost-btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<div id="remote-modal" class="modal" hidden>
+  <div class="modal-card remote-card" role="dialog" aria-modal="true" aria-label="Remote Jellyfin">
+    <div class="modal-head">
+      <h2>Remote Jellyfin</h2>
+      <button type="button" id="remote-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <div class="remote-accounts">
+      <select id="remote-account" aria-label="Remote account"></select>
+      <button type="button" id="remote-add-toggle" class="ghost-btn">Add server</button>
+      <button type="button" id="remote-logout" class="ghost-btn" hidden>Log out</button>
+    </div>
+    <form id="remote-add-form" class="remote-add-form" hidden>
+      <input id="remote-label" type="text" placeholder="Label (optional)" autocomplete="off">
+      <input id="remote-url" type="text" placeholder="https://jellyfin.example.com" autocomplete="off" spellcheck="false">
+      <input id="remote-user" type="text" placeholder="Username" autocomplete="username">
+      <input id="remote-pass" type="password" placeholder="Password" autocomplete="current-password">
+      <button type="submit" class="primary-btn">Connect</button>
+      <button type="button" id="remote-add-cancel" class="ghost-btn">Cancel</button>
+    </form>
+    <p id="remote-msg" class="remote-msg" role="status"></p>
+    <div class="remote-search">
+      <input id="remote-search" type="search" placeholder="Filter series, movies, seasons…" spellcheck="false" autocomplete="off" aria-label="Filter remote library">
+    </div>
+    <div id="remote-browse" class="remote-browse"></div>
+    <div class="remote-jobs-head"><h3>Downloads</h3></div>
+    <div id="remote-jobs" class="remote-jobs"></div>
+    <div class="modal-foot">
+      <button type="button" id="remote-cancel" class="ghost-btn">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="app.js?v={{ASSET_V}}"></script>
+<script type="module" src="box.js?v={{ASSET_V}}"></script>
+</body>
+</html>

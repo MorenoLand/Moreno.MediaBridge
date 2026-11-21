@@ -1,0 +1,2950 @@
+/* mtview — Jellyfin-dark theme with a Seerr-style glass login.
+   Single file, no build step. Served embedded from the Go binary. */
+
+:root {
+  color-scheme: dark;
+
+  --jf-background: #101010;
+  --jf-surface: #1a1a1e;
+  --jf-surface-raised: #232329;
+  --jf-text: rgba(255, 255, 255, 0.92);
+  --jf-text-muted: rgba(255, 255, 255, 0.6);
+  --jf-text-faint: rgba(255, 255, 255, 0.38);
+  --jf-accent: #00a4dc;
+  --jf-accent-hover: #00c3e3;
+  --jf-divider: rgba(255, 255, 255, 0.09);
+  --jf-success: #4caf50;
+  --jf-warn: #ffb74d;
+  --jf-error: #ff5252;
+  --jf-indigo: #5b7cfa;
+
+  --bg: var(--jf-background);
+  --panel: var(--jf-surface);
+  --panel-2: var(--jf-surface-raised);
+  --text: var(--jf-text);
+  --muted: var(--jf-text-muted);
+  --faint: var(--jf-text-faint);
+  --accent: var(--jf-accent);
+  --line: var(--jf-divider);
+  --err: var(--jf-error);
+
+  --r-sm: 6px;
+  --r-md: 10px;
+  --r-lg: 16px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { min-height: 100%; }
+
+/* Native-app feel: nothing selectable by default. Text entry and the
+   details pane opt back in below. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input, textarea, select {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Details carry paths, hashes and tracker URLs worth copying. */
+.detail-body,
+.detail-title,
+.kv dd,
+table.mini td,
+.file-name,
+.settings-body {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+body {
+  margin: 0;
+  padding: 16px 16px 48px;
+  color: var(--text);
+  font-family: "Noto Sans", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  background:
+    radial-gradient(900px 420px at 12% -80px, rgba(0, 164, 220, 0.10), transparent 60%),
+    radial-gradient(800px 400px at 88% -60px, rgba(91, 124, 250, 0.10), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+h1 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+
+.view { max-width: 960px; margin: 0 auto; }
+
+/* Dashboard uses the full page width; only the login card stays narrow. */
+#dash-view.view { max-width: none; }
+
+/* Viewport-fill layout: the table scrolls internally so the details panel
+   and status bar stay visible without page scrolling. The [hidden] guards
+   matter because display rules would otherwise override the attribute and
+   leave invisible panels eating flex space (that was the mystery gap above
+   the details panel). */
+#cards[hidden],
+#toolbar[hidden],
+#details[hidden],
+#dash-view[hidden],
+#resizer[hidden],
+#arr-refresh[hidden],
+#arr-regrab[hidden],
+#add-open[hidden],
+#add-modal[hidden],
+#search-clear[hidden],
+#auth-switch[hidden],
+#movie-overlay[hidden],
+#card-sort[hidden],
+#settings-modal[hidden],
+#identify-modal[hidden],
+#remote-modal[hidden],
+#sort-modal[hidden] {
+  display: none;
+}
+
+/* Inline SVG icons. The bundled icon font is subset and several glyphs are
+   absent, falling back to unrelated shapes (a close button rendered as a
+   magnifier), so structural icons are drawn as SVG instead. */
+.ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+.ico svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+.icon-btn .ico svg { width: 14px; height: 14px; }
+
+/* Card-view sort control. Only meaningful in card mode, where the table
+   headers that own sorting are hidden. */
+.card-sort {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.card-sort select {
+  appearance: none;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 26px 6px 10px;
+  cursor: pointer;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888f9e' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'><path d='m6 9 6 6 6-6'/></svg>");
+  background-repeat: no-repeat;
+  background-position: right 7px center;
+  background-size: 13px;
+}
+.card-sort select:hover { color: var(--text); background-color: rgba(255, 255, 255, 0.1); }
+.card-sort select option { background: #1b1f28; color: var(--text); }
+
+.sort-dir {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+.sort-dir:hover { color: var(--text); background: rgba(255, 255, 255, 0.1); }
+.sort-dir.desc .ico svg { transform: rotate(180deg); }
+.sort-dir .ico svg { transition: transform 0.2s ease; }
+.sort-dir:disabled { opacity: 0.35; cursor: default; }
+
+body:has(#dash-view:not([hidden])) { padding: 0; }
+
+#dash-view.view:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  padding: 12px 16px;
+  box-sizing: border-box;
+}
+
+#dash-view.view:not([hidden]) .toolbar,
+#dash-view.view:not([hidden]) .filterbar,
+#dash-view.view:not([hidden]) .details,
+#dash-view.view:not([hidden]) .statusbar {
+  flex: none;
+}
+
+button { font: inherit; }
+
+/* ---------- login ---------- */
+
+/* Sign-in method switch on the login card. */
+.auth-switch {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  margin-bottom: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  position: relative;
+}
+.auth-switch button {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  padding: 7px 10px;
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.15s;
+}
+.auth-switch button[aria-selected="true"] { color: var(--text); }
+.auth-switch .tab-ink {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 7px;
+  background: rgba(0, 164, 220, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(0, 164, 220, 0.35);
+  transition: left 0.2s ease, width 0.2s ease;
+  z-index: 0;
+}
+
+.login-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 82vh;
+  padding: 24px 0 32px;
+}
+
+.login-card {
+  width: min(420px, calc(100vw - 32px));
+  padding: 28px 30px 24px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0.04) 45%, rgba(255,255,255,0.06)),
+    rgba(18, 18, 22, 0.55);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  backdrop-filter: blur(28px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-lg);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 16px 48px rgba(0, 0, 0, 0.5);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .login-card { background: var(--panel); }
+}
+
+.login-card h2 {
+  margin: 0 0 20px;
+  font-size: 17px;
+  font-weight: 550;
+  text-align: center;
+}
+
+.login-logo {
+  display: block;
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 14px;
+  border-radius: 14px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+
+.login-card label {
+  display: block;
+  margin: 14px 0 6px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.login-card input[type="text"],
+.login-card input[type="password"] {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: var(--r-md);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+  font: inherit;
+  caret-color: var(--accent);
+  transition: border-color 0.15s, background-color 0.15s, box-shadow 0.15s;
+}
+
+.login-card input::placeholder,
+.search-wrap input::placeholder {
+  color: var(--faint);
+  font-style: italic;
+  opacity: 0.9;
+}
+
+.login-card input:hover { background: rgba(255, 255, 255, 0.1); }
+
+.login-card input:focus {
+  outline: none;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: var(--accent);
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    0 0 0 3px rgba(0, 164, 220, 0.25);
+}
+
+.field { position: relative; }
+
+/* Outranks .login-card input[type=...] so icon padding always wins. */
+.login-card .field input { padding-left: 40px; padding-right: 46px; }
+
+.field-icon {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 17px;
+  height: 17px;
+  color: var(--faint);
+  pointer-events: none;
+  display: grid;
+  place-items: center;
+}
+
+.field-icon svg { width: 100%; height: 100%; display: block; }
+
+.field:focus-within .field-icon { color: var(--accent); }
+
+/* Login entrance: card rises in, logo pops. Replays each time the view
+   unhides (initial load, logout, session expiry). */
+@keyframes loginIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes logoPop {
+  from { opacity: 0; transform: scale(0.8); }
+  60% { opacity: 1; transform: scale(1.05); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+#login-view:not([hidden]) .login-card {
+  animation: loginIn 0.45s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+
+#login-view:not([hidden]) .login-logo {
+  animation: logoPop 0.55s cubic-bezier(0.2, 0.7, 0.3, 1.2) both;
+}
+
+/* Icon button inside the password field. Scoped tightly so generic button
+   rules below can never stretch it (that was a real bug: a broad
+   `.login-card button` selector once forced this to full width). */
+.login-card .reveal {
+  position: absolute;
+  top: 50%;
+  right: 5px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.login-card .reveal:hover { background: rgba(255,255,255,0.1); color: var(--text); }
+
+.reveal svg { width: 18px; height: 18px; display: block; }
+
+/* `hidden` does not apply to SVG elements, so visibility is class-driven. */
+.reveal .icon-eye-off { display: none; }
+.reveal.is-revealing .icon-eye { display: none; }
+.reveal.is-revealing .icon-eye-off { display: block; }
+
+.error {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  color: #ffb4b4;
+  background: rgba(255, 82, 82, 0.12);
+  border: 1px solid rgba(255, 82, 82, 0.35);
+  border-radius: 8px;
+  font-size: 13.5px;
+}
+
+.error.shake { animation: shake 0.3s ease; }
+@keyframes shake {
+  25% { transform: translateX(-4px); }
+  50% { transform: translateX(4px); }
+  75% { transform: translateX(-2px); }
+}
+
+button.submit {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 46px;
+  margin-top: 24px;
+  padding: 0 20px;
+  color: #fff;
+  background: linear-gradient(180deg, #5b7cfa 0%, #4a5fe8 100%);
+  border: none;
+  border-radius: var(--r-md);
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+  box-shadow: 0 2px 12px rgba(74, 95, 232, 0.4);
+  transition: filter 0.15s, transform 0.05s;
+}
+
+button.submit:hover:not(:disabled) { filter: brightness(1.1); }
+button.submit:active:not(:disabled) { transform: translateY(1px); }
+button.submit:disabled { opacity: 0.75; cursor: wait; }
+button.submit svg.lock { width: 17px; height: 17px; }
+
+button.submit .spinner {
+  display: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255,255,255,0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+button.submit.loading .spinner { display: inline-block; }
+button.submit.loading svg.lock { display: none; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.login-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 9px 12px;
+  color: var(--muted);
+  background: rgba(0, 164, 220, 0.08);
+  border: 1px solid rgba(0, 164, 220, 0.22);
+  border-radius: 9px;
+  font-size: 12.5px;
+  text-align: center;
+}
+
+.login-hint svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+
+.login-card .remember {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 13.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  cursor: pointer;
+  user-select: none;
+}
+
+.login-card .remember input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+/* ---------- icons (Font Awesome Free) ----------
+   Self-hosted solid set so the binary stays offline-proof. Only the icons
+   below are used; the rest of the font file simply goes unused.
+   Font Awesome Free 6.5.2 by @fontawesome — https://fontawesome.com
+   License: CC BY 4.0 (icons), MIT (CSS patterns adapted here). */
+@font-face {
+  font-family: "FA Solid";
+  src: url("fa-solid-900.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: block;
+}
+
+.fa {
+  font-family: "FA Solid";
+  font-weight: 900;
+  font-style: normal;
+  font-variant: normal;
+  line-height: 1;
+  text-rendering: auto;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fa-play::before { content: "\f04b"; }
+.fa-pause::before { content: "\f04c"; }
+.fa-stop::before { content: "\f04d"; }
+.fa-check::before { content: "\f00c"; }
+.fa-rotate-right::before { content: "\f2f9"; }
+.fa-chevron-up::before { content: "\f077"; }
+.fa-chevron-down::before { content: "\f078"; }
+.fa-angles-up::before { content: "\f102"; }
+.fa-angles-down::before { content: "\f103"; }
+.fa-xmark::before { content: "\f00e"; }
+.fa-trash-can::before { content: "\f2ed"; }
+.fa-folder::before { content: "\f07b"; }
+.fa-pen::before { content: "\f304"; }
+.fa-link::before { content: "\f0c1"; }
+.fa-copy::before { content: "\f0c5"; }
+.fa-circle-info::before { content: "\f05a"; }
+.fa-list::before { content: "\f03a"; }
+.fa-chart-line::before { content: "\f201"; }
+.fa-triangle-exclamation::before { content: "\f071"; }
+.fa-clock::before { content: "\f017"; }
+.fa-arrow-down::before { content: "\f063"; }
+.fa-arrow-up::before { content: "\f062"; }
+.fa-grip::before { content: "\f58d"; }
+.fa-table-list::before { content: "\f00b"; }
+.fa-gear::before { content: "\f013"; }
+
+/* Icon flavor: actions read by color, movers stay neutral. */
+.fa-play { color: #4caf50; }
+.fa-pause { color: #ffb74d; }
+.fa-stop { color: #f0883e; }
+.fa-check { color: #58a6ff; }
+.fa-rotate-right { color: #00c3e3; }
+.fa-trash-can { color: #f85149; }
+.fa-folder { color: #e5c07b; }
+.fa-pen { color: #58a6ff; }
+.fa-link { color: #00c3e3; }
+.fa-circle-info { color: #58a6ff; }
+.fa-chart-line { color: #00c3e3; }
+.fa-triangle-exclamation { color: #f85149; }
+.fa-clock { color: var(--muted); }
+.fa-arrow-down { color: #58a6ff; }
+.fa-arrow-up { color: #4caf50; }
+
+/* Sidebar filters keep their semantic color even at rest. */
+.filter[data-mode="downloading"] .fa-arrow-down { color: #58a6ff; }
+.filter[data-mode="completed"] .fa-check { color: #4caf50; }
+.filter[data-mode="active"] .fa-chart-line { color: #00c3e3; }
+.filter[data-mode="paused"] .fa-pause { color: #ffb74d; }
+.filter[data-mode="error"] .fa-triangle-exclamation { color: #f85149; }
+.filter[data-mode="queued"] .fa-clock { color: var(--muted); }
+.filter[data-mode="all"] .fa-list { color: var(--muted); }
+.filter.on[data-mode="all"] .fa-list { color: var(--accent); }
+
+/* Idle rows dim their arrow back down. */
+.glyph.dir-idle .fa { color: var(--faint); }
+
+/* Sizing for icon slots across the app. */
+.toolbar [data-icon] .fa,
+.filter-icon .fa,
+.menu-glyph .fa { font-size: 15px; }
+.glyph .fa { font-size: 13px; }
+
+/* ---------- dashboard ---------- */
+
+button.link {
+  padding: 0;
+  color: var(--faint);
+  background: none;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+button.link:hover { color: var(--text); text-decoration: underline; }
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+}
+
+.toolbar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.toolbar [data-icon] .fa { font-size: 15px; flex: none; }
+
+.toolbar button:hover:not(:disabled) { color: var(--text); background: rgba(255,255,255,0.07); }
+.toolbar button:disabled { opacity: 0.35; cursor: default; }
+/* Destructive actions read as red at rest, not only on hover, so the
+   "no seed" ban glyph and Remove are legible as warnings without hovering. */
+.toolbar button.danger { color: var(--err); }
+.toolbar button.danger:hover:not(:disabled) { color: var(--err); background: rgba(255,82,82,0.1); }
+
+.tb-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 4px 6px;
+  background: var(--line);
+}
+
+/* ---------- layout: sidebar + main ---------- */
+
+.layout {
+  display: flex;
+  gap: 12px;
+  margin-top: 12px;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+
+/* ---------- filter bar (always on top) ---------- */
+
+.filterbar {
+  display: flex;
+  position: relative;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+  flex: none;
+}
+
+.filters {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  position: relative;
+}
+
+/* Sliding selection behind the active filter tab. Sits over the ul, so it is
+   positioned from the button's own offsets. */
+.filter-ink {
+  position: absolute;
+  z-index: 0;
+  border-radius: 8px;
+  background: rgba(0, 164, 220, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(0, 164, 220, 0.34);
+  transition: left 0.24s cubic-bezier(0.3, 0.9, 0.25, 1),
+              top 0.24s cubic-bezier(0.3, 0.9, 0.25, 1),
+              width 0.24s cubic-bezier(0.3, 0.9, 0.25, 1),
+              height 0.24s cubic-bezier(0.3, 0.9, 0.25, 1),
+              opacity 0.15s ease;
+  pointer-events: none;
+}
+.filter-ink.tab-idle { opacity: 0; }
+.filters li { position: relative; z-index: 1; }
+
+.filter-search {
+  flex: 1 1 140px;
+  min-width: 140px;
+  max-width: 300px;
+  margin-left: auto;
+}
+
+.filter-search input[type="search"] { height: 34px; font-size: 13px; }
+
+.filter {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  font-size: 13.5px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.filter:hover { color: var(--text); background: rgba(255,255,255,0.05); }
+.filter.on { color: var(--text); background: transparent; }
+/* Label animates in on each activation; the moving ink is the main event. */
+.filter.on.tab-swap { animation: tabTextIn 0.22s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+.filter-icon { width: 18px; flex: none; display: inline-flex; justify-content: center; }
+/* Inline SVG icons stand in for missing font glyphs; size them to match the
+   Font Awesome ones so filter tabs stay visually even. */
+.filter-icon .ico svg { width: 14px; height: 14px; }
+.filter.on .filter-icon { color: var(--accent); }
+/* Only the selected tab spells itself out. The rest collapse to a bare icon
+   so seven tabs plus search and sort fit one line without wrapping; the
+   title attribute carries the full name and count for hover and assistive
+   tech, so nothing is lost, just decluttered. */
+.filters .filter:not(.on) .filter-label,
+.filters .filter:not(.on) .filter-count { display: none; }
+.filters .filter:not(.on) { padding: 7px 8px; }
+.filter-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filter-count { color: var(--faint); font-size: 12px; font-variant-numeric: tabular-nums; }
+
+.search-wrap { position: relative; }
+
+/* Keep the field padding clear of the magnifier and the clear button. */
+.search-wrap input[type="search"] { padding-right: 34px; }
+
+/* Clear affordance, shown only while the box has text. */
+.search-clear {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.07);
+  border: none;
+  border-radius: 999px;
+  cursor: pointer;
+  animation: clearIn 0.16s ease-out;
+  transition: background 0.14s, color 0.14s;
+}
+.search-clear:hover { color: var(--text); background: rgba(255, 255, 255, 0.16); }
+.search-clear .ico svg { width: 12px; height: 12px; }
+@keyframes clearIn { from { opacity: 0; transform: translateY(-50%) scale(0.7); } }
+
+/* Count on the Copy list button. Tabular figures, and a reserved slot so the
+   toolbar does not shuffle sideways as the number changes. */
+.copy-count {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  min-width: 3.6ch;
+  text-align: left;
+}
+.copy-count:empty { display: none; }
+/* Confirmation on the control itself: the banner sits at the top of the page
+   and can be off-screen on a short window, which made the copy look like a
+   no-op. Id specificity outranks the toolbar's hover colour. */
+#copy-list.done { color: var(--accent); }
+
+/* Transient answer to the right-click copy, anchored to the button that was
+   clicked. Fixed rather than absolute so the toolbar's own layout cannot clip
+   it, and pointer-events off so it can never swallow the next click. */
+.copy-tip {
+  position: fixed;
+  z-index: 60;
+  transform: translate(-50%, -100%) scale(0.96);
+  padding: 6px 10px;
+  color: var(--text);
+  background: rgba(26, 26, 32, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.copy-tip.on { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+
+.search-wrap svg {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  color: var(--faint);
+  pointer-events: none;
+}
+
+.search-wrap input[type="search"] {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px 0 36px;
+  color: var(--text);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 14px;
+}
+
+.search-wrap input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 164, 220, 0.22);
+}
+
+.main { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
+
+/* ---------- transfer table ---------- */
+
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+}
+
+#table {
+  width: 100%;
+  min-width: 840px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+#table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 9px 10px;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  border-bottom: 1px solid var(--line);
+}
+
+#table thead th:hover { color: var(--text); }
+#table thead th.num { text-align: right; }
+#table thead th.sorted-asc, #table thead th.sorted-desc { color: var(--accent); }
+.sort-arrow { font-size: 10px; }
+
+#table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 0;
+}
+
+#table tbody tr { cursor: pointer; }
+#table tbody tr:hover { background: rgba(255,255,255,0.03); }
+#table tbody tr.selected { background: rgba(0, 164, 220, 0.13); }
+#table tbody tr.selected:hover { background: rgba(0, 164, 220, 0.17); }
+
+#table td.num { text-align: right; }
+#table td.col-check, #table thead th.col-check { width: 34px; min-width: 34px; text-align: center; cursor: default; }
+#table input[type="checkbox"] { accent-color: var(--accent); cursor: pointer; }
+
+#table .col-size { width: 86px; }
+#table .col-done { width: 150px; }
+#table .col-status { width: 118px; }
+#table .col-seeds { width: 64px; }
+#table .col-peers { width: 64px; }
+#table .col-down { width: 100px; }
+#table .col-up { width: 100px; }
+
+/* Drag-to-resize handles on every sortable header (th is already
+   position:sticky, so it anchors the grip). */
+.col-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -4px;
+  width: 9px;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.col-resize:hover, .col-resize.active { background: rgba(0, 164, 220, 0.35); }
+.tname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glyph { display: inline-flex; vertical-align: -2px; width: 20px; margin-right: 2px; justify-content: center; }
+.glyph.dir-down { color: #58a6ff; }
+.glyph.dir-up { color: var(--jf-success); }
+.glyph.dir-idle { color: var(--faint); }
+
+.col-status.st-downloading { color: #58a6ff; }
+.col-status.st-seeding { color: var(--jf-success); }
+.col-status.st-checking { color: var(--jf-warn); }
+.col-status.st-error { color: var(--err); }
+.col-status.st-paused, .col-status.st-queued { color: var(--muted); }
+
+.spd-d { color: #58a6ff; }
+.spd-u { color: var(--jf-success); }
+
+.cellbar {
+  position: relative;
+  height: 18px;
+  background: rgba(255,255,255,0.08);
+  /* Pill, matching .cellbar-fill. A square-ish track with a round fill left
+     the corners visibly mismatched. */
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cellbar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00c3e3 0%, #4a8cff 55%, #6f5cff 100%);
+  border-radius: 999px;
+  box-shadow: 0 0 8px rgba(0, 195, 227, 0.45);
+  transition: width 0.5s ease;
+}
+
+/* A diagonal hatch over the progress bars. Its travel distance is exactly the
+   gradient's repeat period, so when it is animated the loop is seamless. */
+tr.st-downloading .cellbar-fill,
+.card-bar-fill {
+  position: relative;
+  overflow: hidden;
+}
+
+tr.st-downloading .cellbar-fill::after,
+.card-bar-fill::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -28px;
+  right: -28px;
+  background: repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.24) 0 14px, transparent 14px 28px);
+  pointer-events: none;
+}
+
+/* The shimmer says "bytes are moving", so it follows throughput rather than
+   the torrent's state. Transmission reports a stalled download as
+   "downloading" indefinitely, and animating every one of those left dozens of
+   infinite animations running against progress that never changed -- on a full
+   list that alone was visible browser CPU. A stalled bar keeps the hatch and
+   simply stops moving, which also stops it reading as active. will-change
+   lifts the animated bar onto its own layer so the frosted panel it sits in
+   does not have to be re-blurred every frame. */
+tr.st-downloading.is-active .cellbar-fill::after,
+.card.is-active .card-bar-fill::after {
+  animation: sheen 1.4s linear infinite;
+  will-change: transform;
+}
+
+@keyframes sheen {
+  to { transform: translateX(28px); }
+}
+
+.cellbar-label {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+/* ---------- details panel ---------- */
+
+.details {
+  flex: 0 0 auto;
+  /* Split height, driven by the resizer (--details-h) and clamped in JS so
+     neither pane can be dragged to nothing. Defaults to 38%. */
+  height: var(--details-h, 38%);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+/* Draggable split between the list/cards and the details pane. The whole
+   split area is a thin live strip so it is easy to grab, with a grip line
+   that lights up on hover and while dragging. */
+.resizer {
+  flex: none;
+  height: 12px;
+  margin: 6px 0;
+  cursor: row-resize;
+  touch-action: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: background 0.15s;
+}
+.resizer::before {
+  content: "";
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background 0.15s, width 0.15s;
+}
+.resizer:hover::before,
+.resizer:focus-visible::before { background: rgba(255, 255, 255, 0.3); width: 60px; }
+.resizer.dragging::before { background: var(--accent); width: 72px; }
+.resizer:focus-visible { outline: none; background: rgba(0, 164, 220, 0.1); }
+
+/* ---------- tab animations ----------
+   The indicator slides between tabs rather than jumping, and the label swaps
+   with a short rise so the change reads as movement, not a repaint. */
+@keyframes tabTextIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.tabs { display: flex; gap: 2px; padding: 6px 8px 0; border-bottom: 1px solid var(--line); overflow-x: auto; position: relative; }
+/* The tab strip scrolls when it must, but the scrollbar itself is noise on a
+   six-tab bar. Hidden visually while keeping keyboard and wheel scrolling. */
+.tabs { scrollbar-width: none; }
+.tabs::-webkit-scrollbar { width: 0; height: 0; display: none; }
+
+.tabs button {
+  position: relative;
+  z-index: 1;
+  padding: 7px 13px;
+  background: transparent;
+  border: none;
+  border-radius: 7px 7px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.18s ease;
+}
+.tabs button:hover { color: var(--text); }
+.tabs button[aria-selected="true"] { color: var(--text); }
+
+/* Retriggered by moving the node on selection, so the same tab can be
+   re-animated when it is chosen again. */
+.tabs button[aria-selected="true"].tab-swap {
+  animation: tabTextIn 0.22s cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+.tabs .tab-ink {
+  position: absolute;
+  top: 0;
+  bottom: -1px;
+  left: 0;
+  width: 0;
+  height: auto;
+  pointer-events: none;
+  border-radius: 7px 7px 0 0;
+  background: rgba(0, 164, 220, 0.18);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  /* The slide is the point: ease it out so it reads as one movement. */
+  transition: left 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+              width 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+              opacity 0.16s ease;
+  will-change: left, width;
+}
+.tabs .tab-ink.tab-idle { opacity: 0; }
+
+.tabs button {
+  padding: 8px 14px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s, background-color 0.15s, transform 0.08s;
+}
+
+.tabs button:hover { color: var(--text); }
+.tabs button.on { color: var(--text); border-bottom-color: transparent; }
+.tabs button:active:not(:disabled) { transform: scale(0.96); }
+
+/* The details-tab indicator is styled by .tabs .tab-ink further up, which
+   owns the slide animation. An earlier bare .tab-ink rule described a 2px
+   underline and, sitting later in the file, won on the properties it set --
+   leaving the bar without the transition it was supposed to slide with. */
+
+/* Detail content cross-fades on every tab switch and selection change. */
+.detail-body.swap { animation: detailIn 0.18s ease-out; }
+
+@keyframes detailIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+
+.detail-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; font-size: 13px; }
+
+/* ---------- settings modal ---------- */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.modal:not([hidden]) { animation: detailIn 0.18s ease-out; }
+
+.modal-card {
+  width: min(620px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 40px));
+  display: flex;
+  flex-direction: column;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.03)),
+    rgba(22, 22, 27, 0.92);
+  -webkit-backdrop-filter: blur(24px) saturate(150%);
+  backdrop-filter: blur(24px) saturate(150%);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px 0;
+}
+
+.modal-head h2 { margin: 0; font-size: 16px; font-weight: 600; }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.icon-btn:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
+.icon-btn .fa { font-size: 14px; }
+
+.modal-note {
+  margin: 6px 18px 0;
+  color: var(--faint);
+  font-size: 12px;
+}
+
+/* The settings tab strip sat far too tall: the ink ran the full height of the
+   row because top/bottom were both set with no height, and the extra padding
+   compounded it. Keep it a slim underline bar like the details tabs. */
+.modal-card .tabs { padding: 4px 12px 0; }
+.modal-card .tabs .tab-ink {
+  top: auto;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  box-shadow: 0 0 8px rgba(0, 164, 220, 0.6);
+}
+.modal-card .tabs button { padding: 7px 12px; }
+.modal-card .settings-body { border-top: 1px solid var(--line); }
+
+.settings-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.setting-row { padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.setting-row:last-child { border-bottom: none; }
+
+.setting-row > label {
+  display: block;
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.setting-row input[type="text"],
+.setting-row input[type="number"],
+.setting-row select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13.5px;
+}
+
+.setting-row input:focus,
+.setting-row select:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 164, 220, 0.22);
+}
+
+.setting-row input:disabled,
+.setting-row select:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.setting-check > label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  color: var(--text);
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.setting-check input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.days { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+
+.day {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.day input { accent-color: var(--accent); }
+
+.modal-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--line);
+}
+
+.modal-foot #settings-msg, .modal-foot .ok, .modal-foot .bad { flex: 1; }
+
+#settings-msg { font-size: 13px; color: var(--muted); }
+#settings-msg.ok { color: var(--jf-success); }
+#settings-msg.bad { color: var(--err); }
+
+.ghost-btn {
+  padding: 8px 16px;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.ghost-btn:hover { border-color: rgba(255, 255, 255, 0.3); }
+
+.primary-btn {
+  padding: 8px 20px;
+  color: #fff;
+  background: linear-gradient(180deg, #5b7cfa 0%, #4a5fe8 100%);
+  border: none;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primary-btn:hover:not(:disabled) { filter: brightness(1.1); }
+
+.secondary-btn {
+  padding: 7px 14px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.secondary-btn:hover { border-color: rgba(255, 255, 255, 0.3); }
+
+.port-result { margin-left: 8px; font-size: 13px; color: var(--jf-success); }
+.port-result.bad { color: var(--err); }
+.settings-loading { color: var(--muted); }
+
+/* Backdrop crossfade layer for rotation. Negative z-index paints above the
+   body background but below everything else. */
+#bg-fade {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: 0;
+  transition: opacity 1.5s ease;
+  pointer-events: none;
+}
+
+#bg-fade.on { opacity: 1; }
+
+.detail-title { font-weight: 600; font-size: 14px; margin-bottom: 10px; overflow-wrap: anywhere; }
+
+.detail-bar {
+  position: relative;
+  height: 20px;
+  background: rgba(255,255,255,0.08);
+  /* Pill, matching .detail-bar-fill and the other two bars. */
+  border-radius: 999px;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+
+.detail-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00c3e3 0%, #4a8cff 55%, #6f5cff 100%);
+  border-radius: 999px;
+  box-shadow: 0 0 10px rgba(0, 195, 227, 0.4);
+}
+
+.detail-bar span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+
+.detail-cap { color: var(--faint); font-size: 12px; margin: 6px 0; }
+
+.kv {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 18px;
+  margin: 12px 0 0;
+}
+
+.kv dt { color: var(--muted); white-space: nowrap; }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+
+table.mini { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+
+table.mini th {
+  padding: 6px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+table.mini td {
+  padding: 6px 8px;
+  border-bottom: 1px solid rgba(255,255,255,0.04);
+  overflow-wrap: anywhere;
+}
+
+.files { display: flex; flex-direction: column; gap: 8px; }
+
+.file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+.file-meta { color: var(--faint); font-size: 11.5px; margin: 2px 0 4px; }
+.file .cellbar { height: 5px; min-width: 0; }
+.file.skipped { opacity: 0.45; }
+
+.pieces { display: flex; flex-wrap: wrap; gap: 1px; }
+
+.pieces i {
+  width: 7px;
+  height: 10px;
+  background: rgba(255,255,255,0.1);
+  border-radius: 1px;
+}
+
+.pieces i.have {
+  background: linear-gradient(180deg, #37d5f2, #0aa4dc);
+  box-shadow: 0 0 4px rgba(0, 195, 227, 0.5);
+}
+
+/* ---------- context menu ---------- */
+
+.menu {
+  position: fixed;
+  z-index: 100;
+  min-width: 230px;
+  padding: 5px;
+  background: #232329;
+  border: 1px solid rgba(255,255,255,0.14);
+  border-radius: 9px;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.6);
+  transform-origin: top left;
+}
+
+.menu:not([hidden]) { animation: menuPop 0.13s ease-out; }
+
+@keyframes menuPop {
+  from { opacity: 0; transform: scale(0.96) translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  color: var(--text);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.menu-item:hover { background: rgba(0, 164, 220, 0.2); }
+.menu-item.danger:hover { background: rgba(255,82,82,0.2); color: #ffb4b4; }
+.menu-glyph { width: 20px; flex: none; display: inline-flex; justify-content: center; }
+.menu-sep { height: 1px; margin: 5px 8px; background: var(--line); }
+
+/* ---------- card view (Seerr-style poster grid) ---------- */
+
+#dash-view.cards-mode .table-wrap,
+#dash-view.cards-mode .details {
+  display: none;
+}
+
+.cards {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  grid-auto-rows: max-content;
+  gap: 14px;
+  padding: 14px 4px 4px;
+  align-content: start;
+}
+
+.card {
+  position: relative;
+  /* Query container so the poster can size its height from its own width. */
+  container-type: inline-size;
+  border-radius: 12px;
+  overflow: hidden;
+  cursor: pointer;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: transform 0.15s ease, border-color 0.15s, box-shadow 0.15s;
+}
+
+.card:hover {
+  transform: translateY(-3px);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.card.selected {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent), 0 12px 32px rgba(0, 164, 220, 0.3);
+}
+
+.card-poster {
+  /* Height must be a real resolved height the grid row can size to.
+     The earlier height:0 + padding-top:% trick drew a correct-looking box
+     but contributed nothing to intrinsic row sizing, so the row collapsed
+     and .card's overflow:hidden clipped the poster flat. aspect-ratio
+     gives a resolvable height, and min-height in cqw is a second, fully
+     independent guarantee that the row always has 1.5x the card width. */
+  position: relative;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 2 / 3;
+  min-height: 150cqw;
+  background: linear-gradient(150deg, #2a2f3a 0%, #171a21 70%);
+  background-size: cover;
+  background-position: center;
+  display: grid;
+  place-items: center;
+  padding: 12px;
+}
+
+.card-fallback {
+  color: rgba(255, 255, 255, 0.22);
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.card-type {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.card-type.movie { background: rgba(11, 98, 214, 0.85); }
+.card-type.tv { background: rgba(124, 77, 255, 0.85); }
+.card-type.game { background: rgba(46, 160, 67, 0.88); }
+.card-type.software { background: rgba(217, 119, 6, 0.88); }
+
+.card-shade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 26px 10px 10px;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.82) 55%);
+}
+
+.card-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+}
+
+.card-meta {
+  margin-top: 2px;
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card-bar {
+  height: 4px;
+  margin-top: 7px;
+  background: rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.card-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #00c3e3, #4a8cff);
+  border-radius: 999px;
+  box-shadow: 0 0 6px rgba(0, 195, 227, 0.6);
+  transition: width 0.5s ease;
+}
+
+/* Anchor the card badge over the poster. It must be positioned, or the
+   offsets are ignored and the badge joins normal flow, inflating the card and
+   breaking the 2:3 poster box. z-index lifts it above .card-shade, which is
+   appended later and would otherwise paint straight over it. Top-right keeps
+   it clear of the title, meta line and progress bar along the bottom. */
+.card-badge {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: auto;
+  left: auto;
+  margin-left: 0;
+  z-index: 2;
+}
+
+/* Flag for downloads an arr finished with but never imported. Compact icon
+   circles with solid fills so they read over any poster art. */
+.arr-badge {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  cursor: help;
+}
+.arr-badge svg { width: 13px; height: 13px; display: block; }
+.arr-badge.stuck {
+  color: #fff0f0;
+  background: rgba(214, 48, 48, 0.94);
+  border-color: rgba(255, 140, 140, 0.85);
+}
+.arr-badge.unimported {
+  color: #fff6e4;
+  background: rgba(196, 118, 12, 0.94);
+  border-color: rgba(255, 196, 92, 0.8);
+}
+/* Holds the row badge so it can be added or removed without disturbing the
+   name cell's layout. */
+.badge-host {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 8px;
+}
+
+/* Confirmation dialog. Used before actions that cost real bandwidth, so it
+   states the count before anything is sent. */
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(6, 8, 12, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  animation: fadeIn 0.14s ease-out;
+}
+.confirm-card {
+  width: min(420px, 100%);
+  padding: 22px;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--r-lg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+  animation: confirmPop 0.18s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+.confirm-card h3 { margin: 0 0 8px; font-size: 16px; }
+.confirm-card p { margin: 0; color: var(--muted); font-size: 13.5px; line-height: 1.55; }
+.confirm-names {
+  margin-top: 10px !important;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--line);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+@keyframes fadeIn { from { opacity: 0; } }
+@keyframes confirmPop {
+  from { opacity: 0; transform: translateY(10px) scale(0.97); }
+}
+
+/* ---------- title detail overlay ---------- */
+
+.movie-overlay {
+  position: fixed;
+  /* A shallow perspective, and deliberately not a shallow one on a big card. At
+   sixteen hundred pixels against a card under six hundred wide the projection
+   is very nearly orthographic, so the turn read as a rectangle getting
+   narrower, which is exactly what a flat flip looks like. Nine hundred puts
+   the near edge visibly ahead of the far one without bending it like a fish-eye. */
+  perspective: 720px;
+  inset: 0;
+  z-index: 55;
+  /* Flex rather than grid centring. The card's width is
+     min(880px, 100%), and under place-items: center the grid track shrinks to
+     fit its items while every item inside it is absolutely positioned, so the
+     percentage resolves against a track being sized from the very value being
+     resolved. The browser gave up and collapsed the card to about 205px wide.
+     Flex resolves the percentage against the container, which is definite. */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+/* The dim and the fade both live here rather than on the overlay, because both
+   would otherwise cost the card its depth. A backdrop-filter or an opacity
+   animation on an ancestor flattens the subtree into one plane and cancels
+   preserve-3d on the card underneath, which is what made this turn render as a
+   flat squeeze instead of a rotation. Painting them on a layer below the card
+   looks identical and leaves the 3D context alone. The blur has gone entirely:
+   it was never decoration worth a rendering context. */
+.movie-overlay::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(6, 8, 12, 0.68);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+/* The fade animates the layer below the card, never the card's own ancestor. */
+.movie-overlay.opening::before { animation: fadeIn 0.16s ease-out; }
+.movie-overlay.closing::before { animation: fadeOut 0.2s ease-in forwards; }
+
+/* The overlay holds the case and the details side by side. Swapping one for the
+   other meant throwing away the only object the user could turn, and having
+   both at once is what makes the case worth having at all. */
+.flip-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 3vw, 44px);
+  width: 100%;
+  max-width: 1080px;
+  height: 100%;
+}
+/* The case's box. A fixed aspect so the renderer can frame it, and sized from
+   its height so it can never exceed a short viewport. */
+.case-wrap {
+  position: relative;
+  flex: 0 0 auto;
+  height: min(78vh, 720px);
+  aspect-ratio: 3 / 4;
+}
+/* A line of help that fades out once the case has been turned. Finding the
+   drag by accident is luck; finding it on purpose is not. */
+.case-hint {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -20px;
+  margin: 0;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+  pointer-events: none;
+}
+.case-hint[hidden] { display: none; }
+
+/* The details panel. Live DOM: selectable text, a scrollable piece map, and
+   everything else the canvas back of the case only approximates. */
+.flip-card {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 520px;
+  height: auto;
+  max-height: min(78vh, 720px);
+}
+.flip-card[hidden] { display: none; }
+/* The panel is exactly as tall as its content and no taller, and the stage
+   centres it against the case. Forcing it to the column's full height fills
+   nothing: it only turns the space under the content into an empty box inside
+   the panel's own border, which reads as a panel that failed to load. */
+.flip-card .movie-card { max-height: min(78vh, 720px); }
+
+/* One thing at a time when there is not room for two. Side by side needs real
+   width; on a phone it would squeeze both into slivers, so the case takes the
+   top and the details sit under it, and the case shrinks to a thumbnail-ish
+   proportion so the text below still has room to be read. */
+@media (max-width: 900px), (max-height: 560px) {
+  .flip-stage {
+    flex-direction: column;
+    gap: 14px;
+    justify-content: center;
+    overflow-y: auto;
+  }
+  .case-wrap {
+    height: min(42vh, 340px);
+    flex: 0 0 auto;
+  }
+  .flip-card {
+    width: 100%;
+    max-width: none;
+    height: auto;
+    max-height: 44vh;
+    flex: 0 0 auto;
+  }
+  /* Stacked, the panel's ceiling has to be restated: the desktop ceiling is
+     taller than this column, so without this the card would spill out over the
+     page below it. */
+  .flip-card .movie-card { height: auto; max-height: 44vh; }
+  .case-hint { display: none; }
+}
+
+/* The case. A canvas because a canvas carries an actual camera: six faces, a
+   real perspective and real lighting, so there is nothing for the browser to
+   infer and no ancestor able to flatten it. */
+.flip-gl {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.flip-gl[hidden] { display: none; }
+
+.movie-card {
+  position: relative;
+  width: min(880px, 100%);
+  max-height: min(86vh, 900px);
+  overflow-y: auto;
+  /* The back of a case is not a scrolling document, it is a printed sleeve.
+     The content still scrolls when it is taller than the card, but no bar
+     down the edge to break the illusion. */
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  background: var(--panel);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  box-shadow: 0 32px 90px rgba(0, 0, 0, 0.68);
+  animation: movieIn 0.26s cubic-bezier(0.2, 0.9, 0.25, 1);
+}
+.movie-card::-webkit-scrollbar { width: 0; height: 0; display: none; }
+/* Opacity only. This used to slide the card up and scale it in, which looked
+   good right up until the flip was added: a CSS animation beats an inline
+   style for the properties it animates, so movieIn owned `transform` for its
+   whole 0.26s and the flip was invisible underneath it. Movement is now
+   flipOpen's job and this only handles the fade. */
+@keyframes movieIn {
+  from { opacity: 0; }
+}
+@keyframes fadeOut { to { opacity: 0; } }
+
+.movie-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 2;
+}
+
+/* The panel beside the case carries no artwork and no title, because the case
+   has both. It opens on the state of the download — the one thing about a
+   torrent worth knowing at a glance — with the film's facts on a second line
+   rather than a poster and a headline the case already shows. */
+.movie-slate {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 18px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.movie-state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.movie-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--faint);
+}
+/* The same palette the grid already uses for these states, so the dot and the
+   row it belongs to cannot disagree. */
+.movie-dot.state-downloading { background: #58a6ff; }
+.movie-dot.state-seeding { background: var(--jf-success); }
+.movie-dot.state-checking { background: var(--jf-warn); }
+.movie-dot.state-error { background: var(--err); }
+.movie-dot.state-paused { background: var(--faint); }
+.movie-dot.state-queued { background: var(--jf-indigo); }
+.movie-state-word {
+  font-size: 12.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.movie-state-pct {
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+.movie-facts {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--faint);
+}
+
+.movie-actions { display: flex; gap: 8px; margin-top: 4px; }
+.identify-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.movie-body { padding: 0 20px 22px; }
+
+/* The hero that used to sit here — a backdrop crop, a floated poster and the
+   title over them — is gone with its element. All three are on the case beside
+   this panel, so the panel opens on the download's own state instead. */
+
+/* The panel beside the case: cast as a single row of names, then the
+   technical block as a tight two-column grid, then the piece map along the
+   bottom. No synopsis here, because that is printed on the back of the case
+   and repeating it made the turn pointless. */
+.movie-card .movie-body { padding: 0 18px 18px; }
+.movie-card .movie-section { margin-bottom: 14px; }
+.movie-card .movie-section h4 { margin: 0 0 8px; }
+.movie-card .movie-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 12px;
+  margin: 10px 0 0;
+  font-size: 12px;
+}
+.movie-card .movie-stats dt { color: var(--faint); }
+.movie-card .movie-stats dd {
+  margin: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.movie-card .movie-cast { gap: 5px; }
+.movie-card .cast-chip { padding: 2px 8px; font-size: 11px; }
+.movie-card .movie-cap { margin: 12px 0 5px; }
+.movie-section { margin-bottom: 20px; }
+.movie-section h4 {
+  margin: 0 0 9px;
+  font-size: 11px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+.movie-cap { margin: 10px 0 6px; font-size: 11.5px; color: var(--faint); }
+
+.movie-cast { display: flex; flex-wrap: wrap; gap: 6px; }
+.cast-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+  animation: chipIn 0.24s ease-out backwards;
+}
+@keyframes chipIn {
+  from { opacity: 0; transform: translateY(5px) scale(0.97); }
+}
+
+.movie-stats {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 5px 16px;
+  margin: 14px 0 0;
+  font-size: 12.5px;
+}
+.movie-stats dt { color: var(--faint); }
+.movie-stats dd { margin: 0; overflow-wrap: anywhere; }
+
+.movie-warn {
+  margin-top: 4px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  font-size: 12.5px;
+  line-height: 1.55;
+  border: 1px solid transparent;
+}
+.movie-warn.stuck {
+  color: #ffd7d7;
+  background: rgba(150, 30, 30, 0.45);
+  border-color: rgba(255, 120, 120, 0.4);
+}
+.movie-warn.unimported {
+  color: #ffe9c4;
+  background: rgba(140, 88, 10, 0.45);
+  border-color: rgba(255, 190, 90, 0.4);
+}
+
+.movie-skeleton { padding: 24px 20px; }
+.sk {
+  border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255,255,255,0.05), rgba(255,255,255,0.12), rgba(255,255,255,0.05));
+  background-size: 200% 100%;
+  animation: shimmer 1.25s linear infinite;
+}
+.sk-title { height: 26px; width: 45%; margin-bottom: 14px; }
+.sk-line { height: 13px; margin-bottom: 9px; }
+.sk-line.short { width: 62%; }
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.movie-note { color: var(--faint); font-size: 12.5px; }
+
+/* ---------- add-a-download dialog ---------- */
+
+.add-form { display: flex; flex-direction: column; gap: 8px; padding: 4px 18px 18px; }
+.add-form > label {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.add-form input[type="text"] {
+  height: 34px;
+  padding: 0 11px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.add-form input[type="text"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(0, 164, 220, 0.18);
+}
+.add-form code {
+  font-size: 12px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* Drop zone wraps the native input so it can be styled and highlighted while
+   the real input stays on top, invisible, for accessibility and keyboard. */
+.add-drop {
+  position: relative;
+  padding: 20px 14px;
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  transition: border-color 0.15s, background 0.15s;
+}
+.add-drop input[type="file"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.add-drop-hint { margin: 0; color: var(--faint); font-size: 12.5px; pointer-events: none; }
+.add-drop.dragging,
+.add-drop:hover {
+  border-color: var(--accent);
+  background: rgba(0, 164, 220, 0.1);
+}
+.add-drop.has-file {
+  border-style: solid;
+  border-color: rgba(0, 164, 220, 0.5);
+  background: rgba(0, 164, 220, 0.1);
+}
+.add-drop.has-file .add-drop-hint { color: var(--text); }
+
+.add-note { margin: 2px 0 0; color: var(--faint); font-size: 12px; line-height: 1.5; }
+.add-form .remember { margin-top: 4px; }
+.add-form .error { margin: 4px 0 0; }
+.add-form .modal-foot { margin-top: 14px; padding: 0; border: none; }
+
+/* ---------- motion polish ---------- */
+/* Every animation here is small and local. Nothing moves the page or travels
+   far: hover lift, selection ring, entrance stagger, press feedback. */
+
+.card {
+  animation: cardIn 0.3s cubic-bezier(0.22, 0.9, 0.3, 1) backwards;
+}
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+}
+
+.card:hover { transform: translateY(-4px); }
+.card:hover .card-poster {
+  transform: scale(1.045);
+}
+.card-poster {
+  transition: transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1);
+}
+
+/* Selection reads instantly through the ring, then breathes once so it is
+   noticeable without becoming a distraction. */
+.card.selected {
+  animation: cardIn 0.3s cubic-bezier(0.22, 0.9, 0.3, 1) backwards,
+             selPulse 0.55s ease-out 0.06s;
+}
+@keyframes selPulse {
+  0% { box-shadow: 0 0 0 2px var(--accent), 0 12px 32px rgba(0, 164, 220, 0.3); }
+  45% { box-shadow: 0 0 0 4px rgba(0, 164, 220, 0.45), 0 14px 38px rgba(0, 164, 220, 0.42); }
+  100% { box-shadow: 0 0 0 2px var(--accent), 0 12px 32px rgba(0, 164, 220, 0.3); }
+}
+
+#table-body tr {
+  animation: rowIn 0.22s ease-out backwards;
+}
+@keyframes rowIn {
+  from { opacity: 0; transform: translateX(-6px); }
+}
+
+/* Press feedback: the control visibly depresses rather than only changing
+   colour, which matters on a large glass surface. */
+.toolbar button:active:not(:disabled),
+.sort-dir:active:not(:disabled),
+.card-sort select:active { transform: scale(0.965); }
+.toolbar button, .sort-dir, .card-sort select, .ghost-btn, .primary-btn {
+  transition: transform 0.12s ease, background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+/* Context menu and dialogs arrive from slightly below. */
+.menu-item { transition: background 0.12s, color 0.12s; }
+
+/* The detail overlay's sections arrive in sequence once content lands. */
+.movie-card.stagger .movie-slate { animation: sectionIn 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) backwards; }
+.movie-card.stagger .movie-section:nth-of-type(1) { animation: sectionIn 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) 0.1s backwards; }
+.movie-card.stagger .movie-section:nth-of-type(2) { animation: sectionIn 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) 0.15s backwards; }
+.movie-card.stagger .movie-warn { animation: sectionIn 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) 0.2s backwards; }
+@keyframes sectionIn {
+  from { opacity: 0; transform: translateY(9px); }
+}
+
+/* ---------- status bar ---------- */
+
+.statusbar {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+  padding: 8px 12px;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid rgba(255,255,255,0.06);
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.sb-left { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-right { display: inline-flex; align-items: center; gap: 12px; white-space: nowrap; }
+.sb-sep { width: 1px; align-self: stretch; background: var(--line); }
+.build-tag {
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+  user-select: text;
+}
+.build-tag.diag-bad {
+  color: #ff6b6b;
+  opacity: 1;
+  font-weight: 700;
+}
+
+/* ---------- glass dashboard ----------
+   Standalone with a backdrop behind it, the panels go frosted so the art
+   glows through: translucent fill, backdrop blur, brighter hairline border.
+   Without backdrop-filter support (or a flat background) they read as plain
+   dark panels, which is the safe fallback. Rows stay transparent so the
+   panel glass does the work; the sticky header gets its own denser fill so
+   scrolled rows never show through it. */
+:root {
+  --glass: rgba(22, 22, 27, 0.62);
+  --glass-dense: rgba(26, 26, 32, 0.88);
+}
+
+@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+  .toolbar,
+  .filterbar,
+  .table-wrap,
+  .details,
+  .statusbar,
+  .menu {
+    background: var(--glass);
+    -webkit-backdrop-filter: blur(18px) saturate(150%);
+    backdrop-filter: blur(18px) saturate(150%);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  }
+
+  #table thead th {
+    background: var(--glass-dense);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+  }
+
+  #table tbody tr.selected { background: rgba(0, 164, 220, 0.22); }
+  #table tbody tr.selected:hover { background: rgba(0, 164, 220, 0.26); }
+}
+
+/* ---------- misc ---------- */
+
+.empty {
+  padding: 48px 20px;
+  color: var(--muted);
+  text-align: center;
+  border: 1px dashed var(--line);
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.empty svg { width: 40px; height: 40px; color: var(--faint); margin-bottom: 8px; }
+.empty p { margin: 0; }
+.empty span { color: var(--faint); font-size: 12.5px; }
+.empty .empty-reset { margin-top: 12px; }
+
+/* Banner. Opaque enough to read over arbitrary backdrop art: the earlier
+   10% fills let the wallpaper through and the text was hard to make out. */
+.banner {
+  margin: 0 0 12px;
+  padding: 11px 14px;
+  color: #ffe2e2;
+  background: rgba(120, 22, 22, 0.88);
+  border: 1px solid rgba(255, 120, 120, 0.55);
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+}
+
+.banner.info {
+  color: #d9f2ff;
+  background: rgba(10, 62, 92, 0.9);
+  border-color: rgba(90, 200, 255, 0.5);
+}
+
+.banner:not([hidden]) { animation: bannerDrop 0.18s ease-out; }
+
+@keyframes bannerDrop {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Pressed-button feedback across every control surface. */
+.toolbar button:active:not(:disabled),
+.filter:active,
+.tabs button:active,
+.menu-item:active,
+button.submit:active:not(:disabled),
+.login-card .reveal:active {
+  transform: scale(0.96);
+}
+
+.toolbar button,
+.filter,
+.menu-item {
+  transition: color 0.15s, background-color 0.15s, border-color 0.15s, transform 0.08s;
+}
+
+/* ---------- login backdrop ----------
+   Painted on <body> so it lives behind the dashboard too, not just the
+   login card. Scoped off in embeds (transparent there) and never over a
+   configured loginBackground. */
+
+body.has-login-bg:not(.is-embedded) {
+  padding: 0;
+  background-image: var(--login-bg);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+}
+
+body.has-login-bg #login-view {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+}
+
+body.has-login-bg #login-view::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0.25) 40%, rgba(0,0,0,0.8) 100%);
+}
+
+body.has-login-bg .login-wrap {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  padding: 32px 16px;
+}
+
+/* ---- default login backdrop ----
+   Standalone loads with no loginBackground configured get an aurora backdrop
+   so the page is not flat black. Scoped narrowly on purpose: never in embeds
+   (transparent there) and never over a configured loginBackground. The
+   dashboard is untouched and stays Jellyfin-dark. */
+body:not(.is-embedded):not(.has-login-bg) {
+  background:
+    radial-gradient(720px 460px at 18% 22%, rgba(91, 124, 250, 0.4), transparent 65%),
+    radial-gradient(680px 440px at 82% 24%, rgba(0, 164, 220, 0.36), transparent 65%),
+    radial-gradient(900px 560px at 50% 92%, rgba(111, 92, 255, 0.3), transparent 65%),
+    radial-gradient(520px 340px at 78% 78%, rgba(0, 195, 227, 0.16), transparent 60%),
+    #0a0c11;
+  background-attachment: fixed;
+}
+
+body:not(.is-embedded):not(.has-login-bg) #login-view {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  z-index: 0;
+}
+
+body:not(.is-embedded):not(.has-login-bg) #login-view::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(0,0,0,0.22) 0%, rgba(0,0,0,0.05) 40%, rgba(0,0,0,0.6) 100%);
+}
+
+body:not(.is-embedded):not(.has-login-bg) .login-wrap {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  padding: 32px 16px;
+}
+
+/* ---------- embedded in Jellyfin ---------- */
+/* Inside a Jellyfin custom tab (.requestIframe under div[id^="customTab"])
+   the parent theme should show through. The JS flags <body> with
+   .is-embedded (any framing, or ?embed=1) and .is-jellyfin-tab when the
+   parent wrapper is positively identified same-origin. Paint nothing opaque,
+   soften our surfaces so they read as overlays on the theme, and fade in
+   instead of popping. */
+body.is-embedded {
+  background: transparent;
+  background-image: none;
+  padding: 0;
+}
+
+body.is-embedded .view {
+  animation: embedFade 0.45s ease both;
+}
+
+@keyframes embedFade {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Surfaces become translucent overlays rather than solid cards. */
+body.is-embedded #table tbody tr.selected { background: rgba(0, 164, 220, 0.2); }
+
+body.is-embedded .search-wrap input[type="search"] {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* The login card keeps its glass so it stays legible over the theme. */
+
+/* In an embed the content must size naturally: forced viewport heights would
+   put a scrollbar inside the iframe next to the parent's own scrollbar. */
+body.is-embedded .login-wrap {
+  min-height: 0;
+  padding: 40px 16px;
+}
+
+/* Short viewports: the page never scrolls, so the details pane stays
+   reachable without paging down. The split is a proportion the user can drag,
+   so a short window just means a smaller list, not a hidden panel. */
+@media (max-height: 720px) {
+  #dash-view.view:not([hidden]) { padding: 8px 12px; }
+  #dash-view.view:not([hidden]) .toolbar,
+  #dash-view.view:not([hidden]) .filterbar { margin-bottom: 8px; }
+  .resizer { height: 10px; margin: 4px 0; }
+}
+
+/* ---------- small screens ---------- */
+
+@media (max-width: 860px) {
+  .filterbar { flex-wrap: wrap; }
+  .filter-label { display: none; }
+  .filter-search { flex-basis: 100%; max-width: none; }
+}
+
+@media (max-width: 560px) {
+  body { padding: 12px 12px 40px; }
+  .login-card { padding: 24px 20px 20px; }
+  .toolbar button span { display: none; }
+  .statusbar { font-size: 11.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Reduced motion targets large, vestibular movement: sliding panels,
+     parallax, layout reflow. What follows is a deliberate, narrow list of
+     micro-interactions that communicate state rather than decorate: where a
+     selection moved to, that a value changed, that something is still
+     working. Without them the UI reads as broken rather than calm, which is
+     the opposite of what the setting is for. Nothing here moves far, and
+     nothing here moves the page. */
+  .tabs .tab-ink,
+  .auth-switch .tab-ink,
+  .filter-ink,
+  .card-sort .sort-dir .ico svg {
+    transition: left 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+                top 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+                width 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+                height 0.26s cubic-bezier(0.3, 0.9, 0.25, 1),
+                transform 0.2s ease !important;
+  }
+  .tabs button.tab-swap,
+  .filter.on.tab-swap { animation: tabTextIn 0.22s cubic-bezier(0.2, 0.8, 0.3, 1) !important; }
+  .card,
+  .card.selected { animation: cardIn 0.3s cubic-bezier(0.22, 0.9, 0.3, 1) backwards !important; }
+  .card.selected { animation: cardIn 0.3s cubic-bezier(0.22, 0.9, 0.3, 1) backwards, selPulse 0.55s ease-out 0.06s !important; }
+  .card-poster { transition: transform 0.32s cubic-bezier(0.22, 0.9, 0.3, 1) !important; }
+  #table-body tr { animation: rowIn 0.22s ease-out backwards !important; }
+  .search-clear { animation: clearIn 0.16s ease-out !important; }
+  .cast-chip { animation: chipIn 0.24s ease-out backwards !important; }
+  .movie-card.stagger .movie-slate,
+  .movie-card.stagger .movie-section,
+  .movie-card.stagger .movie-warn { animation: sectionIn 0.34s cubic-bezier(0.22, 0.9, 0.3, 1) backwards !important; }
+  tr.st-downloading.is-active .cellbar-fill::after,
+  .card.is-active .card-bar-fill::after {
+    animation: sheen 1.4s linear infinite !important;
+  }
+  .cellbar-fill,
+  .card-bar-fill,
+  .detail-bar-fill { transition: width 0.5s ease !important; }
+  .cast-chip { animation: chipIn 0.24s ease-out backwards !important; }
+  .movie-overlay.opening::before { animation: fadeIn 0.16s ease-out !important; }
+  .confirm-overlay { animation: fadeIn 0.14s ease-out !important; }
+  .movie-card { animation: movieIn 0.26s cubic-bezier(0.2, 0.9, 0.25, 1) !important; }
+  .sk { animation: shimmer 1.25s linear infinite !important; }
+  .banner:not([hidden]) { animation: bannerDrop 0.18s ease-out !important; }
+}
+
+/* ---------- sort into library ----------
+   For downloads the arrs did not add. The dialog reads top to bottom: what the
+   release holds, where Radarr or Sonarr would put each file, what is already
+   sitting at that path, and what the button is about to do. The warnings are
+   the only loud thing here; everything else stays quiet so they carry. */
+
+.sort-card { width: min(760px, calc(100vw - 32px)); }
+
+.sort-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Header: poster, release, folder, and the switch that decides which library
+   this lands in. */
+.sort-head { display: flex; align-items: flex-start; gap: 14px; }
+
+.sort-art {
+  flex: none;
+  width: 64px;
+  height: 96px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02)),
+    var(--panel-2);
+  background-size: cover;
+  background-position: center;
+}
+
+.sort-art.has-art {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.sort-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.sort-name { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.sort-path { margin: 0; color: var(--faint); font-size: 11.5px; overflow-wrap: anywhere; }
+
+.sort-arr {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.sort-arr-btn {
+  padding: 5px 11px;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sort-arr-btn:hover { color: var(--text); }
+.sort-arr-btn.on { color: #06222c; background: var(--accent); font-weight: 600; }
+
+.sort-sec > h3 {
+  margin: 0 0 7px;
+  color: var(--faint);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+
+/* The file list. Each row is a label, so the whole line toggles its box rather
+   than just the small square on the left. */
+.sort-files {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.sort-file {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 0;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sort-file input { margin: 0; accent-color: var(--accent); }
+.sort-file.kind-other { color: var(--faint); cursor: default; }
+.sort-file-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sort-file-size { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.sort-file-tag { color: var(--faint); font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase; }
+.sort-file.kind-subtitle .sort-file-tag { color: var(--accent); }
+
+/* One card per video: what it matched, where it would go, and what is already
+   there. The destination is the part that has to be readable at a glance, so
+   it is the only monospace in the dialog. */
+.sort-match {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 13px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.sort-match + .sort-match { margin-top: 8px; }
+.sort-match.off { opacity: 0.42; }
+
+.sort-match-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.sort-match-title { font-size: 13.5px; font-weight: 600; }
+
+.sort-match-badge {
+  flex: none;
+  padding: 1px 8px;
+  color: var(--accent);
+  background: rgba(0, 164, 220, 0.14);
+  border: 1px solid rgba(0, 164, 220, 0.32);
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.sort-facts { margin: 0; color: var(--muted); font-size: 11.5px; }
+
+.sort-dest { margin: 0; font-size: 11.5px; line-height: 1.5; }
+.sort-dest-label { color: var(--faint); }
+.sort-dest-path {
+  color: var(--text);
+  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+/* Anything that could misfile or destroy a file speaks in the same voice, so
+   the one line the user must actually read is the one that stands out. */
+.sort-warn {
+  margin: 0;
+  padding: 7px 10px;
+  color: #ffe9c4;
+  background: rgba(255, 183, 77, 0.12);
+  border: 1px solid rgba(255, 183, 77, 0.3);
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.sort-warn strong { font-weight: 600; }
+
+.sort-opts { display: flex; flex-direction: column; gap: 7px; }
+
+.sort-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.sort-check input { margin: 0; accent-color: var(--accent); }
+.sort-check.off { opacity: 0.55; cursor: default; }
+.sort-check.sort-override { color: #ffb4b4; }
+.sort-check.sort-override input { accent-color: var(--jf-error); }
+
+.sort-verdict { margin: 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+.sort-verdict.warn { color: #ffe9c4; }
+
+.sort-loading, .sort-note { margin: 0; color: var(--muted); font-size: 12.5px; }
+.sort-note.error { color: #ffb4b4; }
+
+/* The result is read once and dismissed, so it leads with what happened and
+   lists the paths underneath it. */
+.sort-done { display: flex; flex-direction: column; gap: 4px; }
+.sort-done-title { margin: 0; color: var(--jf-success); font-size: 15px; font-weight: 600; }
+.sort-move { padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.sort-move:last-child { border-bottom: none; }
+.sort-move .sort-dest-label { display: block; }
+
+.sort-msg { flex: 1; color: var(--muted); font-size: 12.5px; }
+.sort-msg.error { color: #ffb4b4; }
+
+/* Identify --------------------------------------------------------------- */
+.identify-card { width: min(880px, calc(100vw - 32px)); }
+.identify-form { display: flex; align-items: center; gap: 8px; padding: 12px 18px 8px; }
+.identify-form input, .identify-form select {
+  min-width: 0;
+  padding: 8px 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.identify-form input:focus, .identify-form select:focus { outline: none; border-color: rgba(88, 166, 255, 0.65); }
+.identify-form #identify-query { flex: 1; }
+.identify-form #identify-year { width: 84px; }
+.identify-form #identify-type { width: 126px; }
+.identify-form .primary-btn { flex: none; }
+
+.identify-results {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 9px;
+  padding: 4px 18px 12px;
+  overflow-y: auto;
+  max-height: 52vh;
+}
+.identify-result {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 6px;
+  text-align: left;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.identify-result:hover { background: rgba(255, 255, 255, 0.055); border-color: var(--line); }
+.identify-poster {
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.05);
+  background-size: cover;
+  background-position: center;
+}
+.identify-body { min-width: 0; }
+.identify-name { margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.identify-meta { margin: 2px 0 0; color: var(--muted); font-size: 11px; }
+.identify-overview {
+  margin: 4px 0 0;
+  color: var(--faint);
+  font-size: 10.5px;
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.identify-card .sort-msg { padding: 0 18px 4px; }
+
+/* Bulk import ------------------------------------------------------------ */
+.bulk-head { display: flex; flex-direction: column; gap: 2px; }
+.bulk-title { margin: 0; font-size: 14px; font-weight: 600; }
+.bulk-sub { margin: 0; color: var(--muted); font-size: 11.5px; }
+.bulk-tree { display: flex; flex-direction: column; gap: 6px; }
+.bulk-item {
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.018);
+}
+.bulk-item.on { border-color: rgba(88, 166, 255, 0.45); background: rgba(88, 166, 255, 0.045); }
+.bulk-row { display: flex; align-items: center; gap: 8px; padding: 7px 9px; }
+.bulk-caret {
+  width: 20px;
+  height: 24px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.bulk-caret:hover { color: var(--text); background: rgba(255, 255, 255, 0.07); }
+.bulk-row input[type="checkbox"] { flex: none; }
+.bulk-thumb {
+  flex: none;
+  width: 28px;
+  height: 40px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.05);
+  background-size: cover;
+  background-position: center;
+}
+.bulk-meta { flex: 1; min-width: 0; }
+.bulk-name { margin: 0; font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bulk-sub { margin: 1px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bulk-sub.error { color: #ffb4b4; }
+.bulk-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bulk-badge.ok { color: #7ee2a8; background: rgba(46, 204, 113, 0.14); }
+.bulk-badge.bad { color: #ffb4b4; background: rgba(255, 90, 90, 0.14); }
+.bulk-detail { padding: 2px 10px 10px 38px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.bulk-files { max-height: 180px; overflow-y: auto; margin: 4px 0 6px; }
+.bulk-file { display: grid; grid-template-columns: 42px 1fr auto; gap: 8px; padding: 2px 0; font-size: 11px; }
+.bulk-file-kind { color: var(--faint); text-transform: uppercase; font-size: 9.5px; letter-spacing: 0.04em; }
+.bulk-file-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bulk-file-size { color: var(--muted); }
+
+/* Clipboard magnet prompt and Add dialog paste row. */
+.clipboard-prompt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  color: var(--text);
+  background: rgba(88, 166, 255, 0.08);
+  border: 1px solid rgba(88, 166, 255, 0.28);
+  border-radius: 9px;
+  font-size: 12.5px;
+}
+.clipboard-prompt[hidden] { display: none; }
+.clipboard-prompt > span { flex: 1; }
+.clipboard-prompt .primary-btn, .clipboard-prompt .ghost-btn { padding: 5px 11px; font-size: 12px; }
+
+.add-url-row { display: flex; gap: 8px; }
+.add-url-row #add-url { flex: 1; min-width: 0; }
+.add-url-row .ghost-btn { flex: none; padding: 0 12px; }
+
+/* Remote Jellyfin sync. */
+.remote-card {
+  width: min(1100px, calc(100vw - 32px));
+  height: min(86vh, 900px);
+  max-height: min(86vh, 900px);
+}
+.remote-accounts { display: flex; align-items: center; gap: 8px; padding: 10px 18px 0; }
+.remote-accounts select {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.remote-add-form {
+  display: grid;
+  grid-template-columns: 1fr 1.3fr 1fr 1fr auto auto;
+  gap: 8px;
+  padding: 10px 18px 0;
+}
+.remote-add-form[hidden] { display: none; }
+.remote-add-form input {
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.remote-add-form input:focus { outline: none; border-color: rgba(88, 166, 255, 0.65); }
+.remote-add-form .primary-btn, .remote-add-form .ghost-btn { padding: 0 12px; font-size: 12.5px; }
+.remote-msg { min-height: 17px; margin: 0; padding: 6px 18px; color: var(--muted); font-size: 12px; }
+.remote-msg.error { color: #ffb4b4; }
+.remote-search { display: flex; padding: 2px 18px 8px; }
+.remote-search input {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.055);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  font: inherit;
+  font-size: 12.5px;
+}
+.remote-search input:focus { outline: none; border-color: rgba(88, 166, 255, 0.65); }
+.remote-search input:disabled { opacity: 0.4; }
+.remote-browse {
+  flex: 1;
+  min-height: 120px;
+  overflow-y: auto;
+  padding: 4px 18px 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.remote-crumb { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
+.remote-crumb-btn {
+  padding: 0;
+  color: var(--jf-indigo);
+  background: none;
+  border: none;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+.remote-crumb-sep, .remote-crumb-now { color: var(--muted); font-size: 12px; }
+.remote-dest { margin: 0 0 6px; color: var(--faint); font-size: 11px; }
+.remote-row { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.remote-row:last-child { border-bottom: none; }
+.remote-meta { flex: 1; min-width: 0; }
+.remote-name { margin: 0; font-size: 13px; font-weight: 600; }
+.remote-sub { margin: 1px 0 0; color: var(--muted); font-size: 11.5px; }
+.remote-path { margin: 2px 0 0; color: var(--faint); font-size: 10.5px; word-break: break-all; }
+.remote-action { flex: none; padding: 5px 11px; font-size: 12px; }
+.remote-empty { margin: 6px 0; color: var(--muted); font-size: 12.5px; }
+.remote-jobs-head { padding: 8px 18px 0; }
+.remote-jobs-head h3 { margin: 0; color: var(--muted); font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; }
+.remote-jobs { max-height: 28vh; overflow-y: auto; padding: 4px 18px 10px; }
+.remote-job { padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
+.remote-job:last-child { border-bottom: none; }
+.remote-job-top { display: flex; align-items: baseline; gap: 8px; }
+.remote-job-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; }
+.remote-job-status { color: var(--muted); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; }
+.remote-job-status.done { color: var(--jf-success); }
+.remote-job-status.error { color: #ffb4b4; }
+.remote-job-status.downloading { color: var(--jf-indigo); }
+.remote-job-bar { height: 6px; margin: 6px 0 4px; overflow: hidden; background: rgba(255, 255, 255, 0.08); border-radius: 99px; }
+.remote-job-fill { height: 100%; width: 0; background: linear-gradient(90deg, #5b7cfa, #8b5cf6); border-radius: inherit; }
+.remote-job-actions { display: flex; gap: 8px; margin-top: 5px; }
+
+.remote-thumb {
+  flex: none;
+  width: 40px;
+  height: 56px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.06);
+  background-size: cover;
+  background-position: center;
+}
+.remote-thumb.empty {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* Remote batches in the normal download area. */
+.remote-batch-card { cursor: pointer; }
+.remote-batch-card.done { border-color: rgba(46, 204, 113, 0.45); }
+.remote-batch-card.error { border-color: rgba(255, 90, 90, 0.5); }
+.remote-batch-card.cancelled { border-color: rgba(255, 255, 255, 0.14); opacity: 0.72; }
+.remote-batch-card .card-poster { overflow: hidden; }
+.remote-batch-card .card-poster img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; }
+.card-type.remote { background: rgba(46, 160, 67, 0.88); }
+
+.card-season {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.62);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.card-season[hidden] { display: none; }
+
+.remote-case-files {
+  display: flex;
+  flex-direction: column;
+  max-height: 210px;
+  overflow-y: auto;
+}
+.remote-case-file {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  font-size: 11.5px;
+}
+.remote-case-file:last-child { border-bottom: none; }
+.remote-case-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.remote-case-meta {
+  flex: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.remote-case-retry { margin-top: 6px; padding: 4px 10px; font-size: 11.5px; }

@@ -1,0 +1,16 @@
+# Normalise text files in the repository to LF, but check out CRLF on Windows.
+* text=auto eol=lf
+
+# PowerShell is run by both Windows PowerShell 5.1 and pwsh; CRLF is the
+# safest default for it.
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets, never touched.
+*.png binary
+*.jpg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
