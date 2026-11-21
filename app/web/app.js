@@ -4884,7 +4884,9 @@ function renderRemoteBrowse() {
       row.appendChild(remoteThumb(season, remoteState.series.id));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
-      meta.appendChild(remoteNode("p", "remote-sub", `${season.indexNumber ? `Season ${season.indexNumber}` : "Season"} · ${remoteState.series.name}`));
+      const size = season.size ? bytes(season.size) : "";
+      const seasonBits = [season.indexNumber ? `Season ${season.indexNumber}` : "Season", remoteState.series.name, size].filter(Boolean);
+      meta.appendChild(remoteNode("p", "remote-sub", seasonBits.join(" · ")));
       row.appendChild(meta);
       const btn = remoteNode("button", "primary-btn remote-action", "Download season");
       btn.type = "button";
@@ -4907,7 +4909,9 @@ function renderRemoteBrowse() {
       row.appendChild(remoteThumb(item));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
-      meta.appendChild(remoteNode("p", "remote-sub", item.type === "Series" ? "Series" : "Movie"));
+      const type = item.type === "Series" ? "Series" : "Movie";
+      const size = item.size ? bytes(item.size) : "";
+      meta.appendChild(remoteNode("p", "remote-sub", [type, size].filter(Boolean).join(" · ")));
       row.appendChild(meta);
       if (item.type === "Series") {
         const all = remoteNode("button", "ghost-btn remote-action", "All seasons");

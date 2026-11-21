@@ -247,6 +247,15 @@ type RemoteItemView struct {
 	SeriesID          string `json:"seriesId,omitempty"`
 	SeriesName        string `json:"seriesName,omitempty"`
 	Image             bool   `json:"image,omitempty"`
+	Size              int64  `json:"size,omitempty"`
+}
+
+func remoteItemSize(i remoteItem) int64 {
+	var n int64
+	for _, src := range i.MediaSources {
+		n += src.Size
+	}
+	return n
 }
 
 func (i remoteItem) View() RemoteItemView {
@@ -254,7 +263,7 @@ func (i remoteItem) View() RemoteItemView {
 		ID: i.ID, Name: i.Name, Type: i.Type, CollectionType: i.CollectionType,
 		ProductionYear: i.ProductionYear, IndexNumber: i.IndexNumber,
 		ParentIndexNumber: i.ParentIndexNumber, SeriesID: i.SeriesID, SeriesName: i.SeriesName,
-		Image: i.ImageTags["Primary"] != "",
+		Image: i.ImageTags["Primary"] != "", Size: remoteItemSize(i),
 	}
 }
 
@@ -302,6 +311,42 @@ func remoteViewList(items []remoteItem) []RemoteItemView {
 	return out
 }
 
+// remoteChildSizes sums the playable sizes under parent, grouped by series or
+// season. Jellyfin has no aggregate size on a Series or Season, so one paged
+// episode query does it in a single round trip.
+func remoteChildSizes(ctx context.Context, acc RemoteAccount, parent, group string) map[string]int64 {
+	sizes := map[string]int64{}
+	start := 0
+	for page := 0; page < 100; page++ {
+		q := url.Values{}
+		q.Set("ParentId", parent)
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "Episode")
+		q.Set("Fields", "MediaSources,SeriesId,SeasonId")
+		q.Set("Limit", "200")
+		q.Set("StartIndex", fmt.Sprint(start))
+		q.Set("EnableTotalRecordCount", "false")
+		var out remoteItemsReply
+		if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items", q, &out); err != nil {
+			break
+		}
+		for _, item := range out.Items {
+			key := item.SeriesID
+			if group == "season" {
+				key = item.SeasonID
+			}
+			if key != "" {
+				sizes[key] += remoteItemSize(item)
+			}
+		}
+		if len(out.Items) < 200 {
+			break
+		}
+		start += len(out.Items)
+	}
+	return sizes
+}
+
 func remoteItems(ctx context.Context, acc RemoteAccount, parent string) ([]RemoteItemView, error) {
 	q := url.Values{}
 	q.Set("ParentId", parent)
@@ -314,7 +359,20 @@ func remoteItems(ctx context.Context, acc RemoteAccount, parent string) ([]Remot
 	if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items", q, &out); err != nil {
 		return nil, err
 	}
-	return remoteViewList(out.Items), nil
+	views := remoteViewList(out.Items)
+	var sizes map[string]int64
+	for _, item := range out.Items {
+		if item.Type == "Series" {
+			sizes = remoteChildSizes(ctx, acc, parent, "series")
+			break
+		}
+	}
+	for i := range views {
+		if views[i].Type == "Series" && views[i].Size == 0 {
+			views[i].Size = sizes[views[i].ID]
+		}
+	}
+	return views, nil
 }
 
 func remoteSeasons(ctx context.Context, acc RemoteAccount, seriesID string) ([]RemoteItemView, error) {
@@ -323,7 +381,14 @@ func remoteSeasons(ctx context.Context, acc RemoteAccount, seriesID string) ([]R
 	if err := remoteGet(ctx, acc, "/Shows/"+url.PathEscape(seriesID)+"/Seasons", q, &out); err != nil {
 		return nil, err
 	}
-	return remoteViewList(out.Items), nil
+	views := remoteViewList(out.Items)
+	sizes := remoteChildSizes(ctx, acc, seriesID, "season")
+	for i := range views {
+		if views[i].Size == 0 {
+			views[i].Size = sizes[views[i].ID]
+		}
+	}
+	return views, nil
 }
 
 func remoteEpisodes(ctx context.Context, acc RemoteAccount, seriesID, seasonID string) ([]RemoteItemView, error) {
