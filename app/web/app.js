@@ -8029,6 +8029,7 @@ async function mbRenderIndexers() {
       await mbRenderIndexers();
     } catch (err) { mbSay(err.message, true); }
   });
+  const elForm = document.getElementById("rr-index-form");
   if (elForm) {
     elForm.addEventListener("submit", async (ev) => {
       ev.preventDefault();
