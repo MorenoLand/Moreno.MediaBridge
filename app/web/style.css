@@ -3095,12 +3095,12 @@ body.is-embedded .login-wrap {
 .remote-row.remote-clickable { cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
 .remote-row.remote-clickable:hover { border-color: rgba(255, 255, 255, 0.3); transform: translateY(-2px); }
 .remote-cards.poster-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
-.poster-cards .remote-row { padding: 0; gap: 0; overflow: hidden; }
-.poster-cards .remote-thumb { width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: 8px 8px 0 0; }
-.poster-cards .remote-meta { padding: 7px 8px 0; }
+.poster-cards .remote-row { position: relative; aspect-ratio: 2 / 3; padding: 0; gap: 0; overflow: hidden; align-items: stretch; }
+.poster-cards .remote-thumb { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; border-radius: 8px; }
+.poster-cards .remote-meta { position: relative; z-index: 1; margin-top: auto; padding: 34px 9px 0; background: linear-gradient(transparent, rgba(6, 8, 12, 0.94) 42%); }
 .poster-cards .remote-name { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
 .poster-cards .remote-sub { font-size: 11px; }
-.poster-cards .remote-action { margin: 7px 8px 8px; }
+.poster-cards .remote-action { position: relative; z-index: 1; margin: 7px 9px 9px; }
 
 /* Remote batches in the normal download area. */
 .remote-batch-card { cursor: pointer; }
@@ -3244,9 +3244,9 @@ body.is-embedded .login-wrap {
 .remote-card.rr-remote .remote-jobs-head,
 .remote-card.rr-remote #remote-jobs { display: none; }
 .rr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
-.rr-item { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(15, 19, 26, 0.92); display: flex; flex-direction: column; }
-.rr-item img { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: var(--panel); }
-.rr-item .rr-poster { width: 100%; aspect-ratio: 2/3; font-size: 30px; border-radius: 0; }
+.rr-item { position: relative; aspect-ratio: 2 / 3; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(15, 19, 26, 0.92); display: flex; flex-direction: column; }
+.rr-item img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--panel); }
+.rr-item .rr-poster { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; font-size: 34px; border-radius: 0; }
 .rr-poster {
   width: 34px;
   height: 50px;
@@ -3260,7 +3260,7 @@ body.is-embedded .login-wrap {
   font-size: 14px;
   font-weight: 700;
 }
-.rr-item-body { padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 4px; min-height: 74px; }
+.rr-item-body { position: relative; z-index: 1; margin-top: auto; padding: 34px 9px 9px; display: flex; flex-direction: column; gap: 4px; background: linear-gradient(transparent, rgba(6, 8, 12, 0.94) 42%); }
 .rr-item-title { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
 .rr-item-sub { font-size: 11px; color: var(--muted); }
 .rr-item-actions { margin-top: auto; display: flex; gap: 5px; flex-wrap: wrap; }
