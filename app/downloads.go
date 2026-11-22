@@ -268,6 +268,12 @@ func (s *server) rrAutoSearch(ctx context.Context) {
 		if !item.Monitored || s.downloads.Active(item.ID) {
 			continue
 		}
+		// Imported arr catalogs stay passive: grabbing the backlog is what
+		// Radarr was already doing, and it is not wanted here. Requests and
+		// explicit Search clicks still run through searchItemAsync.
+		if item.Source == "radarr" || item.Source == "sonarr" {
+			continue
+		}
 		if !item.LastSearch.IsZero() && time.Since(item.LastSearch) < time.Duration(s.cfg.RR.SearchIntervalMinutes)*time.Minute {
 			continue
 		}

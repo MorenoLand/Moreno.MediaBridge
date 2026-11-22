@@ -184,7 +184,7 @@ func defaultConfig() Config {
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
-		RR:                    RRConfig{AutoSearch: true, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p"},
+		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p"},
 	}
 }
 

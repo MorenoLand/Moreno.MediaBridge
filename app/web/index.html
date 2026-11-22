@@ -120,7 +120,7 @@
     <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
     <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
 <button type="button" id="findrr-open" title="Search releases" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span><span>Findrr</span></button>
-    <button type="button" id="rr-open" title="Library, wanted, and requests"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v4H4z"></path><path d="M6 9v10M10 9v10M14 9v10M18 9v10"></path></svg></span><span>Library</span></button>
+    <button type="button" id="rr-open" title="Library, wanted, and requests"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v4H4z"></path><path d="M6 9v10M10 9v10M14 9v10M18 9v10"></path></svg></span><span id="rr-open-label">Library</span></button>
     <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
     <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
   </div>
@@ -190,6 +190,32 @@
       </div>
     </div>
   </div>
+
+  <section id="rr-view" class="view" hidden>
+  <aside class="rr-side">
+    <nav id="rr-tabs" class="rr-nav" role="tablist">
+      <button type="button" data-rrtab="library" class="on">Library</button>
+      <button type="button" data-rrtab="wanted">Wanted</button>
+      <button type="button" data-rrtab="requests">Requests</button>
+      <button type="button" data-rrtab="downloads">Downloads</button>
+      <button type="button" data-rrtab="indexers">Indexers</button>
+    </nav>
+    <div class="rr-side-foot">
+      <button type="button" id="rr-back" class="ghost-btn">Back to transfers</button>
+    </div>
+  </aside>
+  <div class="rr-main">
+    <header class="rr-head">
+      <div>
+        <h2 id="rr-title">Library</h2>
+        <p id="rr-sub">Browse and manage monitored titles</p>
+      </div>
+      <span id="rr-count" class="rr-count"></span>
+    </header>
+    <p id="rr-msg" class="findrr-msg" hidden></p>
+    <div id="rr-body" class="rr-body"></div>
+  </div>
+  </section>
 
   <footer id="statusbar" class="statusbar" aria-live="polite">
     <span class="sb-left" id="sb-left"></span>
@@ -412,36 +438,6 @@
     </div>
   </div>
 </div>
-
-<section id="rr-view" class="view" hidden>
-  <aside class="rr-side">
-    <div class="rr-brand">
-      <span class="rr-kicker">Media</span>
-      <h2>Library</h2>
-    </div>
-    <nav id="rr-tabs" class="rr-nav" role="tablist">
-      <button type="button" data-rrtab="library" class="on">Library</button>
-      <button type="button" data-rrtab="wanted">Wanted</button>
-      <button type="button" data-rrtab="requests">Requests</button>
-      <button type="button" data-rrtab="downloads">Downloads</button>
-      <button type="button" data-rrtab="indexers">Indexers</button>
-    </nav>
-    <div class="rr-side-foot">
-      <button type="button" id="rr-back" class="ghost-btn">Back to transfers</button>
-    </div>
-  </aside>
-  <div class="rr-main">
-    <header class="rr-head">
-      <div>
-        <h2 id="rr-title">Library</h2>
-        <p id="rr-sub">Browse and manage monitored titles</p>
-      </div>
-      <span id="rr-count" class="rr-count"></span>
-    </header>
-    <p id="rr-msg" class="findrr-msg" hidden></p>
-    <div id="rr-body" class="rr-body"></div>
-  </div>
-</section>
 
 <script src="app.js?v={{ASSET_V}}"></script>
 <script type="module" src="box.js?v={{ASSET_V}}"></script>

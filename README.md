@@ -104,7 +104,7 @@ Everything lives in `config.json` next to the binary. Copy
 | `library.movies` | *(none)* | Root folder for sorted movies when no Radarr is configured. |
 | `library.tv` | *(none)* | Root folder for sorted series/seasons when no Sonarr is configured. |
 | `library.mode` | `auto` | `auto`: arrs when configured, else local paths. `local`: always sort locally. `arr`: always ask the arrs. |
-| `rr.autoSearch` | `true` | Native wanted-list search loop. Every pass is capped by `rr.maxGrabs`. |
+| `rr.autoSearch` | `false` | Background search for native catalog titles. Imported Radarr/Sonarr catalog entries stay passive; requests and explicit Search clicks still work. |
 | `rr.autoApprove` | `false` | When `false`, only administrator requests are approved automatically. |
 | `rr.searchIntervalMinutes` | `30` | Minimum gap between searches for the same title. |
 | `rr.maxGrabs` | `3` | Cap on automatic grabs per search pass. |

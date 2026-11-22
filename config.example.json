@@ -45,7 +45,7 @@
                     "mode":  "auto"
                 },
     "rr":  {
-               "autoSearch":  true,
+               "autoSearch":  false,
                "autoApprove":  false,
                "searchIntervalMinutes":  30,
                "maxGrabs":  3,
