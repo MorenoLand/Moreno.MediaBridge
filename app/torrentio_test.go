@@ -58,6 +58,9 @@ func TestTorrentioParseStream(t *testing.T) {
 	if item.Seeders != 157 {
 		t.Fatalf("seeders = %d", item.Seeders)
 	}
+	if item.Provider != "YTS" {
+		t.Fatalf("provider = %q", item.Provider)
+	}
 	if !strings.Contains(item.Magnet, stream.InfoHash) {
 		t.Fatalf("magnet missing hash: %s", item.Magnet)
 	}

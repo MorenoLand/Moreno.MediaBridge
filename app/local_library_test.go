@@ -55,4 +55,10 @@ func TestLocalLibraryMatchesProviderAndSeason(t *testing.T) {
 	if size, ok := lib.matchEpisode(map[string]string{"Tvdb": "136315"}, "The Bear", 1, 1); !ok || size != 4321 {
 		t.Fatalf("episode size = %d, %v", size, ok)
 	}
+	if size, ok := srv.findrrLocalSize(context.Background(), sess, "movie", torrentioMetaInfo{IMDB: "tt0111161", Name: "The Shawshank Redemption", Year: "1994"}, 0, 0); !ok || size != 1234 {
+		t.Fatalf("findrr movie local size = %d, %v", size, ok)
+	}
+	if size, ok := srv.findrrLocalSize(context.Background(), sess, "series", torrentioMetaInfo{IMDB: "tt14452776", Name: "The Bear", Year: "2022"}, 1, 1); !ok || size != 4321 {
+		t.Fatalf("findrr episode local size = %d, %v", size, ok)
+	}
 }

@@ -5209,12 +5209,14 @@ function findrrRow(item) {
   const meta = remoteNode("div", "findrr-meta");
   const resolution = findrrResolution(item.title);
   if (resolution) meta.appendChild(remoteNode("span", "findrr-badge", resolution === "2160p" ? "4K" : resolution));
+  if (item.provider) meta.appendChild(remoteNode("span", "findrr-provider", item.provider));
   meta.appendChild(remoteNode("span", "findrr-fact", bytes(item.size)));
   const seedClass = item.seeders >= 50 ? " good" : item.seeders >= 5 ? " mid" : " bad";
   const seeds = remoteNode("span", "findrr-fact findrr-seed" + seedClass);
   seeds.innerHTML = icon("arrowUp");
   seeds.appendChild(document.createTextNode(` ${item.seeders}`));
   meta.appendChild(seeds);
+  if (item.local) meta.appendChild(remoteNode("span", "findrr-local", `In library ${bytes(item.localSize)}`));
   body.appendChild(meta);
   row.appendChild(body);
 
