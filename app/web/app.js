@@ -73,6 +73,13 @@ const el = {
   findrrMsg: $("findrr-msg"),
   findrrResults: $("findrr-results"),
   findrrSubmit: $("findrr-submit"),
+  askModal: $("ask-modal"),
+  askTitle: $("ask-title"),
+  askMessage: $("ask-message"),
+  askInput: $("ask-input"),
+  askOk: $("ask-ok"),
+  askCancel: $("ask-cancel"),
+  askClose: $("ask-close"),
   remoteModal: $("remote-modal"),
   remoteClose: $("remote-close"),
   remoteCancel: $("remote-cancel"),
@@ -1316,21 +1323,90 @@ function updateToolbar() {
   }
 }
 
-function toolbarAction(action) {
+let askResolve = null;
+
+function openAsk(opts) {
+  if (askResolve) {
+    const previous = askResolve;
+    askResolve = null;
+    previous(null);
+  }
+  return new Promise((resolve) => {
+    askResolve = resolve;
+    el.askTitle.textContent = opts.title || "Confirm";
+    el.askMessage.textContent = opts.message || "";
+    el.askMessage.hidden = !opts.message;
+    el.askOk.textContent = opts.confirm || "OK";
+    el.askOk.classList.toggle("danger", !!opts.danger);
+    el.askCancel.textContent = opts.cancel || "Cancel";
+    el.askInput.hidden = !opts.input;
+    el.askInput.value = opts.input ? opts.value || "" : "";
+    el.askInput.placeholder = opts.placeholder || "";
+    el.askModal.hidden = false;
+    if (opts.input) {
+      el.askInput.focus();
+      el.askInput.select();
+    } else {
+      el.askOk.focus();
+    }
+  });
+}
+
+function finishAsk(value) {
+  const resolve = askResolve;
+  askResolve = null;
+  el.askModal.hidden = true;
+  if (resolve) resolve(value);
+}
+
+function askConfirm(message, opts) {
+  return openAsk({ ...(opts || {}), message }).then((value) => !!value);
+}
+
+function askText(title, value, message) {
+  return openAsk({ title, message, input: true, value, confirm: "Save" });
+}
+
+if (el.askModal) {
+  el.askOk.addEventListener("click", () => finishAsk(el.askInput.hidden ? true : el.askInput.value));
+  el.askCancel.addEventListener("click", () => finishAsk(null));
+  el.askClose.addEventListener("click", () => finishAsk(null));
+  el.askModal.addEventListener("click", (ev) => {
+    if (ev.target === el.askModal) finishAsk(null);
+  });
+  el.askInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      finishAsk(el.askInput.value);
+    }
+    if (ev.key === "Escape") finishAsk(null);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.askModal.hidden) finishAsk(null);
+  });
+}
+
+async function toolbarAction(action) {
   const ids = selectionIds();
   if (action === "stop-seeding") {
-    if (!confirm("Stop all seeding now and enforce a ratio limit of 0?\n\nNewly completed torrents will stop automatically from now on.")) {
-      return;
-    }
+    const ok = await askConfirm("Stop all seeding now and enforce a ratio limit of 0?\n\nNewly completed torrents will stop automatically from now on.", {
+      title: "Stop seeding",
+      confirm: "Stop seeding",
+      danger: true,
+    });
+    if (!ok) return;
     doAction("stop-seeding", []);
     return;
   }
   if (action === "remove") {
     const n = ids.length;
     if (!n) return;
-    if (!confirm(`Remove ${n} torrent${n === 1 ? "" : "s"}?\n\nDownloaded data is kept on disk.`)) {
-      return;
-    }
+    const ok = await askConfirm(`Remove ${n} torrent${n === 1 ? "" : "s"}?\n\nDownloaded data is kept on disk.`, {
+      title: "Remove downloads",
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
   }
   doAction(action, ids);
 }
@@ -1424,7 +1500,7 @@ function closeMenu() {
   el.menu.replaceChildren();
 }
 
-function menuAction(action) {
+async function menuAction(action) {
   suppressClipboard();
   const ids = selectionIds();
   const first = ids.length ? torrentById(ids[0]) : null;
@@ -1461,7 +1537,7 @@ function menuAction(action) {
       return;
     case "move": {
       if (!first) return;
-      const loc = prompt("Move data to folder:", first.downloadDir || "");
+      const loc = await askText("Move data", first.downloadDir || "", "Move data to folder:");
       if (loc == null) return;
       if (!loc.trim()) {
         showBanner("Move cancelled: empty folder.");
@@ -1475,7 +1551,7 @@ function menuAction(action) {
         showBanner("Rename targets exactly one torrent.");
         return;
       }
-      const name = prompt("New name:", first.name || "");
+      const name = await askText("Rename", first.name || "", "New name:");
       if (name == null) return;
       if (!name.trim()) {
         showBanner("Rename cancelled: empty name.");
@@ -1487,7 +1563,12 @@ function menuAction(action) {
     case "remove-data": {
       const n = ids.length;
       if (!n) return;
-      if (!confirm(`DELETE downloaded data for ${n} torrent${n === 1 ? "" : "s"}?\n\nThis cannot be undone.`)) {
+      const ok = await askConfirm(`DELETE downloaded data for ${n} torrent${n === 1 ? "" : "s"}?\n\nThis cannot be undone.`, {
+        title: "Delete downloaded data",
+        confirm: "Delete",
+        danger: true,
+      });
+      if (!ok) {
         return;
       }
       doAction("remove-data", ids);
@@ -2540,7 +2621,12 @@ async function removeRemoteBatches(list, deleteData) {
     : one
       ? `Remove "${list[0].title}" from the download list? The staged files stay on disk.`
       : `Remove ${list.length} remote downloads from the list? The staged files stay on disk.`;
-  if (!confirm(text)) return;
+  const ok = await askConfirm(text, {
+    title: deleteData ? "Delete staged files" : "Remove remote downloads",
+    confirm: deleteData ? "Delete" : "Remove",
+    danger: deleteData,
+  });
+  if (!ok) return;
   try {
     for (const b of list) {
       await api("api/remote/jobs/action", {
@@ -5193,7 +5279,12 @@ if (el.remoteOpen) {
   });
   el.remoteLogout.addEventListener("click", async () => {
     if (!remoteState || !remoteState.accountId) return;
-    if (!confirm("Log out of this remote server? Queued downloads for it will be cancelled.")) return;
+    const ok = await askConfirm("Log out of this remote server? Queued downloads for it will be cancelled.", {
+      title: "Log out remote server",
+      confirm: "Log out",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api("api/remote/logout", { method: "POST", body: JSON.stringify({ id: remoteState.accountId }) });
       await loadRemoteAccounts();
