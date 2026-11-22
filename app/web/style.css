@@ -108,9 +108,12 @@ h1 {
 #settings-modal[hidden],
 #identify-modal[hidden],
 #remote-modal[hidden],
+#findrr-open[hidden],
+#findrr-modal[hidden],
 #sort-modal[hidden] {
   display: none;
 }
+[hidden] { display: none !important; }
 
 /* Inline SVG icons. The bundled icon font is subset and several glyphs are
    absent, falling back to unrelated shapes (a close button rendered as a

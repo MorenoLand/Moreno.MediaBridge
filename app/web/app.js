@@ -5098,6 +5098,11 @@ function renderFindrr(items) {
   el.findrrMsg.className = "sort-msg";
   for (const item of items) {
     const row = remoteNode("div", "remote-row");
+    if (item.poster) {
+      const poster = remoteNode("div", "remote-thumb has-art");
+      poster.style.backgroundImage = `url("${item.poster}")`;
+      row.appendChild(poster);
+    }
     const meta = remoteNode("div", "remote-meta");
     meta.appendChild(remoteNode("p", "remote-name", item.title));
     meta.appendChild(remoteNode("p", "remote-sub", `${bytes(item.size)} · ${item.seeders} seeder${item.seeders === 1 ? "" : "s"}`));
@@ -5141,7 +5146,7 @@ async function downloadFindrr(item, btn) {
   btn.textContent = "Adding…";
   try {
     await api("api/torrent/add", { method: "POST", body });
-    closeFindrr();
+    btn.textContent = "Added";
     showBanner(`Added ${item.title}.`, true);
     void tick();
   } catch (err) {

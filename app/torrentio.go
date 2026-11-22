@@ -25,6 +25,7 @@ type torrentioItem struct {
 	Seeders  int    `json:"seeders"`
 	Category int    `json:"category"`
 	Magnet   string `json:"magnet"`
+	Poster   string `json:"poster,omitempty"`
 }
 
 type torrentioReplyStream struct {
@@ -49,6 +50,7 @@ type cinemetaReply struct {
 		Name        string `json:"name"`
 		ReleaseInfo string `json:"releaseInfo"`
 		Type        string `json:"type"`
+		Poster      string `json:"poster"`
 	} `json:"metas"`
 }
 
@@ -239,9 +241,9 @@ func torrentioBase(cfg TorrentioConfig) string {
 	return base
 }
 
-func torrentioResolveImdb(ctx context.Context, cfg TorrentioConfig, query, kind, year string) string {
+func torrentioResolveMeta(ctx context.Context, cfg TorrentioConfig, query, kind, year string) (string, string) {
 	if strings.TrimSpace(query) == "" {
-		return ""
+		return "", ""
 	}
 	path := "/catalog/series/top/search="
 	if kind == "movie" {
@@ -249,9 +251,9 @@ func torrentioResolveImdb(ctx context.Context, cfg TorrentioConfig, query, kind,
 	}
 	var reply cinemetaReply
 	if err := torrentioGetJSON(ctx, "https://v3-cinemeta.strem.io"+path+url.QueryEscape(query)+".json", &reply); err != nil {
-		return ""
+		return "", ""
 	}
-	var fallback string
+	var fallbackID, fallbackPoster string
 	for _, meta := range reply.Metas {
 		id := meta.ImdbID
 		if id == "" && strings.HasPrefix(meta.ID, "tt") {
@@ -260,16 +262,22 @@ func torrentioResolveImdb(ctx context.Context, cfg TorrentioConfig, query, kind,
 		if !strings.HasPrefix(id, "tt") {
 			continue
 		}
-		if fallback == "" {
-			fallback = id
+		poster := strings.Replace(meta.Poster, "/small/", "/medium/", 1)
+		if fallbackID == "" {
+			fallbackID, fallbackPoster = id, poster
 		}
 		nameOK := strings.EqualFold(strings.TrimSpace(meta.Name), strings.TrimSpace(query))
 		yearOK := year == "" || strings.HasPrefix(meta.ReleaseInfo, year)
 		if nameOK && yearOK {
-			return id
+			return id, poster
 		}
 	}
-	return fallback
+	return fallbackID, fallbackPoster
+}
+
+func torrentioResolveImdb(ctx context.Context, cfg TorrentioConfig, query, kind, year string) string {
+	id, _ := torrentioResolveMeta(ctx, cfg, query, kind, year)
+	return id
 }
 
 func torrentioDigits(s string) string {
@@ -409,11 +417,19 @@ func (s *server) handleFindrr(w http.ResponseWriter, r *http.Request) {
 			items = append(items, item)
 		}
 	}
-	if imdb := torrentioResolveImdb(ctx, s.cfg.Torrentio, query, "movie", ""); imdb != "" {
-		add(torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "movie", "", ""), "movie"))
+	if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, query, "movie", ""); imdb != "" {
+		found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "movie", "", ""), "movie")
+		for i := range found {
+			found[i].Poster = poster
+		}
+		add(found)
 	}
-	if imdb := torrentioResolveImdb(ctx, s.cfg.Torrentio, query, "series", ""); imdb != "" {
-		add(torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", "1", "1"), "series"))
+	if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, query, "series", ""); imdb != "" {
+		found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", "1", "1"), "series")
+		for i := range found {
+			found[i].Poster = poster
+		}
+		add(found)
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Seeders > items[j].Seeders })
 	if len(items) > 50 {
