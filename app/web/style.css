@@ -3228,6 +3228,7 @@ body.is-embedded .login-wrap {
   border-radius: 0;
   background: transparent;
   box-shadow: none;
+  backdrop-filter: none;
 }
 .remote-card.rr-remote .remote-jobs-head,
 .remote-card.rr-remote #remote-jobs { display: none; }
