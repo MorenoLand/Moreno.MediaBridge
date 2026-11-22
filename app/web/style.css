@@ -3078,6 +3078,7 @@ body.is-embedded .login-wrap {
   backdrop-filter: blur(6px);
 }
 .card-season[hidden] { display: none; }
+.card:not(.remote-batch-card) .card-season { top: 32px; left: 8px; right: auto; }
 
 .remote-case-files {
   display: flex;

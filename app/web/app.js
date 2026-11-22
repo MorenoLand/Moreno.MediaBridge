@@ -2721,6 +2721,11 @@ function updateCard(card, t) {
     typeBadge.className = "card-type " + type;
     typeBadge.textContent = typeLabel(type);
   }
+  const seasonBadge = episodeBadge(t.name);
+  if (card.__season) {
+    card.__season.hidden = !seasonBadge;
+    if (seasonBadge && card.__season.textContent !== seasonBadge) card.__season.textContent = seasonBadge;
+  }
 
   // Arr badge appears and disappears, so it is swapped rather than patched.
   const haveBadge = card.querySelector(".card-badge");
@@ -2743,6 +2748,18 @@ function updateCard(card, t) {
   // artwork arrives.
   const fill = card.querySelector(".card-bar-fill");
   if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function episodeBadge(name) {
+  const text = String(name || "");
+  const seasonEpisode = /\bS(\d{1,3})(?:E(\d{1,4}))?\b/i.exec(text);
+  if (seasonEpisode) {
+    const season = String(seasonEpisode[1]).padStart(2, "0");
+    return seasonEpisode[2] ? `S${season}E${String(seasonEpisode[2]).padStart(2, "0")}` : `S${season}`;
+  }
+  const cross = /\b(\d{1,3})x(\d{1,4})\b/i.exec(text);
+  if (cross) return `S${String(cross[1]).padStart(2, "0")}E${String(cross[2]).padStart(2, "0")}`;
+  return "";
 }
 
 function cardFor(t) {
@@ -2773,6 +2790,12 @@ function cardFor(t) {
   badge.className = "card-type " + type;
   badge.textContent = typeLabel(type);
   card.appendChild(badge);
+
+  const season = document.createElement("span");
+  season.className = "card-season";
+  season.hidden = true;
+  card.appendChild(season);
+  card.__season = season;
 
   if (arrProblem(t)) {
     const ab = arrBadge(t);
