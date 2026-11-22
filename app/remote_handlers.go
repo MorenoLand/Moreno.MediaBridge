@@ -281,7 +281,7 @@ func (s *server) handleRemoteSort(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	preview, err := s.arrs.SortPreview(ctx, details, req.Arr)
+	preview, err := s.sortPreview(ctx, details, req.Arr)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
@@ -316,7 +316,7 @@ func (s *server) handleRemoteSortApply(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	req.RemoveTorrent = false
 	req.DeleteData = false
-	res, err := s.arrs.SortApply(ctx, details, req)
+	res, err := s.sortApply(ctx, details, req)
 	if err != nil {
 		res.Error = err.Error()
 		res.Warnings = append(res.Warnings, err.Error())

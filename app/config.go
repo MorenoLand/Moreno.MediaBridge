@@ -58,6 +58,18 @@ type Config struct {
 	// add MediaBridge as a Generic Torznab indexer and search every provider
 	// Torrentio scrapes, including sites Prowlarr has no definition for.
 	Torrentio TorrentioConfig `json:"torrentio"`
+	// Library is used when Radarr/Sonarr are absent. Sorted movies go under
+	// Movies, and episodes under TV/Series/Season XX.
+	Library LibraryConfig `json:"library"`
+}
+
+type LibraryConfig struct {
+	Movies string `json:"movies"`
+	TV     string `json:"tv"`
+	// Mode picks the sorter: "auto" uses Radarr/Sonarr when configured and
+	// otherwise the paths below, "local" always uses the paths, "arr" always
+	// asks the arrs.
+	Mode string `json:"mode"`
 }
 
 // TorrentioConfig points at the Torrentio scraper. APIKey is required when

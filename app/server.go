@@ -119,6 +119,53 @@ func (s *server) torrentsCacheAge() time.Duration {
 	return time.Since(s.torrentsAt)
 }
 
+func (s *server) localSortConfigured() bool {
+	return strings.TrimSpace(s.cfg.Library.Movies) != "" || strings.TrimSpace(s.cfg.Library.TV) != ""
+}
+
+func (s *server) useLocalSort() bool {
+	switch strings.ToLower(strings.TrimSpace(s.cfg.Library.Mode)) {
+	case "local":
+		return true
+	case "arr":
+		return false
+	}
+	return !s.arrs.configured()
+}
+
+func (s *server) sortAvailable() bool {
+	if s.useLocalSort() {
+		return s.localSortConfigured()
+	}
+	return s.arrs.configured()
+}
+
+func (s *server) sortPreview(ctx context.Context, details TorrentDetails, arr string) (SortPreview, error) {
+	if s.useLocalSort() {
+		if !s.localSortConfigured() {
+			return SortPreview{}, errors.New("no library paths configured")
+		}
+		return localSortPreview(details, s.cfg.Library)
+	}
+	if !s.arrs.configured() {
+		return SortPreview{}, errors.New("no Radarr or Sonarr configured")
+	}
+	return s.arrs.SortPreview(ctx, details, arr)
+}
+
+func (s *server) sortApply(ctx context.Context, details TorrentDetails, req SortApplyRequest) (SortResult, error) {
+	if s.useLocalSort() {
+		if !s.localSortConfigured() {
+			return SortResult{}, errors.New("no library paths configured")
+		}
+		return localSortApply(ctx, details, req, s.cfg.Library)
+	}
+	if !s.arrs.configured() {
+		return SortResult{}, errors.New("no Radarr or Sonarr configured")
+	}
+	return s.arrs.SortApply(ctx, details, req)
+}
+
 // invalidateTorrentsCache makes the next poll read Transmission again. Every
 // mutation calls this so a just-added torrent shows up immediately instead of
 // waiting out the ten-second list cache.
@@ -1185,8 +1232,8 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
 		return
 	}
-	if !s.arrs.configured() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr or Sonarr configured"})
+	if !s.sortAvailable() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr, Sonarr, or library paths configured"})
 		return
 	}
 
@@ -1214,7 +1261,8 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	preview, err := s.arrs.SortPreview(ctx, details, req.Arr)
+	var preview SortPreview
+	preview, err = s.sortPreview(ctx, details, req.Arr)
 	if err != nil {
 		log.Printf("sort preview %d: %v", req.ID, err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
@@ -1241,8 +1289,8 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "sorting a download requires a Jellyfin administrator"})
 		return
 	}
-	if !s.arrs.configured() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr or Sonarr configured"})
+	if !s.sortAvailable() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr, Sonarr, or library paths configured"})
 		return
 	}
 
@@ -1268,7 +1316,8 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	res, err := s.arrs.SortApply(ctx, details, req)
+	var res SortResult
+	res, err = s.sortApply(ctx, details, req)
 	status := http.StatusOK
 	if err != nil {
 		status = http.StatusBadRequest

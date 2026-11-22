@@ -3001,6 +3001,9 @@ body.is-embedded .login-wrap {
   .findrr-go { width: 100%; }
   .findrr-actions { flex-direction: column; }
 }
+.sort-dir.on { color: var(--accent); background: rgba(88, 166, 255, 0.15); }
+.group-card { cursor: pointer; }
+.group-card .card-season { top: 8px; left: auto; right: 8px; }
 .remote-crumb { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
 .remote-crumb-btn {
   padding: 0;

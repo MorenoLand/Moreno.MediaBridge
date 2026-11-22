@@ -1,6 +1,8 @@
 package app
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -23,6 +25,51 @@ func TestTorrentioParseQuerySeparatesSeason(t *testing.T) {
 		if clean != tc.clean || season != tc.season || episode != tc.episode {
 			t.Fatalf("torrentioParseQuery(%q) = %q, %d, %d; want %q, %d, %d", tc.query, clean, season, episode, tc.clean, tc.season, tc.episode)
 		}
+	}
+}
+
+func TestLocalSortPreviewBuildsLibraryPaths(t *testing.T) {
+	dir := t.TempDir()
+	files := []string{
+		"Black.Jesus.S03E01.1080p.WEB.h264-OPUS.mkv",
+		"The.Shawshank.Redemption.1994.1080p.BluRay.x265-GROUP.mkv",
+	}
+	for _, name := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	td := TorrentDetails{Torrent: Torrent{DownloadDir: dir, Name: "mixed", PercentDone: 1}}
+	for _, name := range files {
+		td.Files = append(td.Files, TorrentFile{Name: name, Length: 1})
+	}
+	lib := LibraryConfig{Movies: filepath.Join(dir, "Movies"), TV: filepath.Join(dir, "TV")}
+	preview, err := localSortPreview(td, lib)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Arr != "local" || len(preview.Matches) != 2 {
+		t.Fatalf("preview arr=%q matches=%d", preview.Arr, len(preview.Matches))
+	}
+	var tvMatch, movieMatch *SortMatch
+	for i := range preview.Matches {
+		if preview.Matches[i].MediaType == "episode" {
+			tvMatch = &preview.Matches[i]
+		} else {
+			movieMatch = &preview.Matches[i]
+		}
+	}
+	if tvMatch == nil || !strings.Contains(tvMatch.DestFolder, filepath.Join("TV", "Black Jesus", "Season 03")) {
+		t.Fatalf("tv dest = %q", tvMatch.DestFolder)
+	}
+	if !strings.HasSuffix(tvMatch.FinalName, "S03E01.mkv") {
+		t.Fatalf("tv final = %q", tvMatch.FinalName)
+	}
+	if movieMatch == nil || !strings.Contains(movieMatch.DestFolder, filepath.Join("Movies", "The Shawshank Redemption (1994)")) {
+		t.Fatalf("movie dest = %q", movieMatch.DestFolder)
+	}
+	if movieMatch.FinalName != "The Shawshank Redemption (1994).mkv" {
+		t.Fatalf("movie final = %q", movieMatch.FinalName)
 	}
 }
 
