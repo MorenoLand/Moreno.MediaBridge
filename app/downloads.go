@@ -162,6 +162,14 @@ func (s *server) processNativeDownloads(ctx context.Context) {
 			s.downloads.Update(dl.Hash, func(d *Download) { d.Status = "downloading" })
 			continue
 		}
+		// Stop first so Windows closes the file handles; the next pass imports
+		// once the daemon reports status 0.
+		if tor.Status != 0 {
+			if err := s.transmission.Stop(ctx, []int64{tor.ID}); err != nil {
+				log.Printf("native import stop %s: %v", tor.Name, err)
+			}
+			continue
+		}
 		details, err := s.transmission.Details(ctx, tor.ID)
 		if err != nil {
 			continue
