@@ -462,41 +462,56 @@ func (c *TransmissionClient) StartNow(ctx context.Context, ids []int64) error {
 	return c.torrentAction(ctx, "torrent-start-now", ids)
 }
 
-// EnforceNoSeeding configures the session to stop torrents the moment they
-// complete (ratio limit 0, enforced) and stops everything currently seeding.
-// The session setting persists in settings.json, so future completions stop
-// on their own too. It returns how many torrents were stopped right now.
+// EnforceNoSeeding blocks uploads entirely by enabling the upload speed limit
+// at 0 KB/s, which Transmission treats as no transfer rather than unlimited,
+// and stops every finished torrent. It returns how many torrents were stopped.
 func (c *TransmissionClient) EnforceNoSeeding(ctx context.Context) (int, error) {
 	if _, err := c.call(ctx, "session-set", map[string]any{
-		"seedRatioLimit":   0.0,
-		"seedRatioLimited": true,
+		"seedRatioLimit":         0.0,
+		"seedRatioLimited":       true,
+		"speed-limit-up":         0,
+		"speed-limit-up-enabled": true,
 	}); err != nil {
 		return 0, fmt.Errorf("transmission: session-set: %w", err)
 	}
 
 	raw, err := c.call(ctx, "torrent-get", map[string]any{
-		"fields": []string{"id", "status", "percentDone"},
+		"fields": []string{"id", "status", "percentDone", "uploadLimited", "uploadLimit"},
 	})
 	if err != nil {
 		return 0, err
 	}
 	var wrapper struct {
 		Torrents []struct {
-			ID          int64   `json:"id"`
-			Status      int     `json:"status"`
-			PercentDone float64 `json:"percentDone"`
+			ID            int64   `json:"id"`
+			Status        int     `json:"status"`
+			PercentDone   float64 `json:"percentDone"`
+			UploadLimited bool    `json:"uploadLimited"`
+			UploadLimit   int     `json:"uploadLimit"`
 		} `json:"torrents"`
 	}
 	if err := json.Unmarshal(raw, &wrapper); err != nil {
 		return 0, fmt.Errorf("transmission: bad torrent-get reply: %w", err)
 	}
 
-	var ids []int64
+	var ids, unlimited []int64
 	for _, t := range wrapper.Torrents {
+		if !t.UploadLimited || t.UploadLimit != 0 {
+			unlimited = append(unlimited, t.ID)
+		}
 		// 5 is queued-to-seed and 6 is seeding; a finished torrent still in
 		// the download queue (4) is stopped too.
 		if t.Status == 5 || t.Status == 6 || (t.Status == 4 && t.PercentDone >= 1) {
 			ids = append(ids, t.ID)
+		}
+	}
+	if len(unlimited) > 0 {
+		if _, err := c.call(ctx, "torrent-set", map[string]any{
+			"ids":           unlimited,
+			"uploadLimited": true,
+			"uploadLimit":   0,
+		}); err != nil {
+			return 0, fmt.Errorf("transmission: torrent-set: %w", err)
 		}
 	}
 	if len(ids) == 0 {
@@ -506,6 +521,48 @@ func (c *TransmissionClient) EnforceNoSeeding(ctx context.Context) (int, error) 
 		return 0, err
 	}
 	return len(ids), nil
+}
+
+// AllowUploads lifts the zero-upload policy so normal seeding works again once
+// transmission.seeding is enabled.
+func (c *TransmissionClient) AllowUploads(ctx context.Context) error {
+	if _, err := c.call(ctx, "session-set", map[string]any{
+		"speed-limit-up-enabled": false,
+	}); err != nil {
+		return fmt.Errorf("transmission: session-set: %w", err)
+	}
+	raw, err := c.call(ctx, "torrent-get", map[string]any{
+		"fields": []string{"id", "uploadLimited", "uploadLimit"},
+	})
+	if err != nil {
+		return err
+	}
+	var wrapper struct {
+		Torrents []struct {
+			ID            int64 `json:"id"`
+			UploadLimited bool  `json:"uploadLimited"`
+			UploadLimit   int   `json:"uploadLimit"`
+		} `json:"torrents"`
+	}
+	if err := json.Unmarshal(raw, &wrapper); err != nil {
+		return fmt.Errorf("transmission: bad torrent-get reply: %w", err)
+	}
+	var ids []int64
+	for _, t := range wrapper.Torrents {
+		if t.UploadLimited && t.UploadLimit == 0 {
+			ids = append(ids, t.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	if _, err := c.call(ctx, "torrent-set", map[string]any{
+		"ids":           ids,
+		"uploadLimited": false,
+	}); err != nil {
+		return fmt.Errorf("transmission: torrent-set: %w", err)
+	}
+	return nil
 }
 
 // Verify re-checks local data against the torrent metadata.

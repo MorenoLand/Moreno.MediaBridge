@@ -64,6 +64,7 @@ type server struct {
 
 	seedingSweepMu sync.Mutex
 	seedingSweepAt time.Time
+	allowOnce      sync.Once
 
 	sessionMu         sync.Mutex
 	sessionCached     any
@@ -127,10 +128,20 @@ func (s *server) localSortConfigured() bool {
 }
 
 // enforceSeedingPolicy keeps uploads and seeding off while
-// transmission.seeding is disabled. A forced call runs immediately; the
+// transmission.seeding is disabled, and lifts the zero-upload block once at
+// startup when seeding is enabled. A forced call runs immediately; the
 // throttled background call catches torrents finishing on their own.
 func (s *server) enforceSeedingPolicy(force bool) {
 	if s.cfg.Transmission.Seeding {
+		s.allowOnce.Do(func() {
+			go func() {
+				runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				defer cancel()
+				if err := s.transmission.AllowUploads(runCtx); err != nil {
+					log.Printf("upload policy: %v", err)
+				}
+			}()
+		})
 		return
 	}
 	if !force {
