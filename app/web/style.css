@@ -964,13 +964,15 @@ button.link:hover { color: var(--text); text-decoration: underline; }
 /* A diagonal hatch over the progress bars. Its travel distance is exactly the
    gradient's repeat period, so when it is animated the loop is seamless. */
 tr.st-downloading .cellbar-fill,
-.card-bar-fill {
+.card-bar-fill,
+.cellbar.is-active .cellbar-fill {
   position: relative;
   overflow: hidden;
 }
 
 tr.st-downloading .cellbar-fill::after,
-.card-bar-fill::after {
+.card-bar-fill::after,
+.cellbar.is-active .cellbar-fill::after {
   content: "";
   position: absolute;
   top: 0;
@@ -990,7 +992,8 @@ tr.st-downloading .cellbar-fill::after,
    lifts the animated bar onto its own layer so the frosted panel it sits in
    does not have to be re-blurred every frame. */
 tr.st-downloading.is-active .cellbar-fill::after,
-.card.is-active .card-bar-fill::after {
+.card.is-active .card-bar-fill::after,
+.cellbar.is-active .cellbar-fill::after {
   animation: sheen 1.4s linear infinite;
   will-change: transform;
 }

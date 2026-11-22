@@ -2454,6 +2454,11 @@ function updateRemoteBatchCard(card, b) {
   else if (b.status === "cancelled") sub = "Cancelled";
   else if (b.failed) sub = `${b.failed} failed`;
   card.__meta.textContent = sub;
+  const done = Number(b.done) || 0;
+  if (card.__lastDone === undefined || done > card.__lastDone) card.__lastMoved = Date.now();
+  card.__lastDone = done;
+  const active = b.status === "downloading" && Date.now() - (card.__lastMoved || 0) < 8000;
+  card.classList.toggle("is-active", active);
   if (card.__season) {
     const seasons = b.seasons || "";
     card.__season.hidden = !seasons;
@@ -4277,6 +4282,7 @@ function openRemoteBatch(b, sourceEl) {
   const sec = sortNode("section", "movie-section");
   sec.appendChild(sortNode("h4", null, "Download"));
   const bar = sortNode("div", "cellbar");
+  bar.classList.toggle("is-active", b.status === "downloading");
   const fill = sortNode("div", "cellbar-fill");
   fill.style.width = Math.max(0, Math.min(100, Math.round(frac * 100))) + "%";
   bar.appendChild(fill);
@@ -4732,6 +4738,8 @@ function updateRemoteBatchOverlay(b) {
   const facts = body.querySelector(".movie-facts");
   const fill = body.querySelector(".cellbar-fill");
   const label = body.querySelector(".cellbar-label");
+  const bar = body.querySelector(".cellbar");
+  if (bar) bar.classList.toggle("is-active", b.status === "downloading");
   if (word) word.textContent = remoteJobLabel(b.status);
   if (statePct) statePct.textContent = pct + "%";
   if (facts) facts.textContent = `${b.doneJobs || 0} / ${b.jobs || 0} files · ${bytes(b.done)}`;
