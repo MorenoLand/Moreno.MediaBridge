@@ -1211,6 +1211,12 @@ function show(view) {
   if (libToggle) libToggle.classList.toggle("on", view === "rr");
   const viewToggle = document.getElementById("view-toggle");
   if (viewToggle) viewToggle.title = view === "rr" ? "Back to transfers" : "Toggle card view";
+  if (view === "dash" || view === "rr") {
+    try {
+      localStorage.setItem("mediabridge.view", view);
+      if (view === "rr") localStorage.setItem("mediabridge.tab", mbLib.tab);
+    } catch {}
+  }
   if (view === "dash") void initClipboardPrompt();
 }
 
@@ -3505,8 +3511,7 @@ async function loginWith(method, username, password, remember) {
     selected.clear();
     focusId = null;
     lastDetail = null;
-    show("dash");
-    mbOpen("discover");
+    mbRestoreView();
     applyView();
     startBackdropRotation(result && result.backdrop);
     el.search.value = "";
@@ -5082,8 +5087,17 @@ async function loadRemoteItems(view) {
   renderRemoteBrowse();
 }
 
-function remoteThumb(item, fallbackId) {
-  const d = remoteNode("div", "remote-thumb");
+function remoteIconButton(title, svg, onClick) {
+  const btn = remoteNode("button", "remote-icon-btn");
+  btn.type = "button";
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function remoteThumb(item, fallbackId) {  const d = remoteNode("div", "remote-thumb");
   const id = item && item.image ? item.id : fallbackId;
   if (id && remoteState) {
     d.style.backgroundImage = `url("api/remote/image?account=${encodeURIComponent(remoteState.accountId)}&item=${encodeURIComponent(id)}")`;
@@ -5265,20 +5279,18 @@ function renderRemoteBrowse() {
       const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
       meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
+      const actions = remoteNode("div", "remote-card-actions");
       if (item.type === "Series") {
-        const all = remoteNode("button", "ghost-btn remote-action", "All seasons");
-        all.type = "button";
-        all.addEventListener("click", () => void queueAllSeasons(item));
-        row.appendChild(all);
+        actions.appendChild(remoteIconButton("Download all seasons", '<path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path>', () => void queueAllSeasons(item)));
+        actions.appendChild(remoteIconButton("Choose seasons", '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path>', () => void loadRemoteSeasons(item)));
+      } else {
+        const replace = !!item.local;
+        const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace" : "Download");
+        btn.type = "button";
+        btn.addEventListener("click", () => void queueMovie(item, replace));
+        actions.appendChild(btn);
       }
-      const replace = item.type !== "Series" && !!item.local;
-      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : replace ? "Replace" : "Download");
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        if (item.type === "Series") void loadRemoteSeasons(item);
-        else void queueMovie(item, replace);
-      });
-      row.appendChild(btn);
+      row.appendChild(actions);
       list.appendChild(row);
     }
     return;
@@ -7174,8 +7186,7 @@ function moveAuthInk() {
     if (state.authenticated) {
       isAdmin = !!state.isAdmin;
       firstLoad = true;
-      show("dash");
-      mbOpen("discover");
+      mbRestoreView();
       applyView();
       startBackdropRotation(state.backdrop);
       showLoading();
@@ -7244,9 +7255,27 @@ function mbSeasons(type) {
 async function mbOpen(tab) {
   if (!mbView) return;
   if (tab) mbLib.tab = tab;
+  if (!isAdmin && (mbLib.tab === "remote" || mbLib.tab === "limits")) mbLib.tab = "discover";
   show("rr");
   mbRenderTabs();
   await mbLoad();
+}
+
+function mbRestoreView() {
+  let view = "dash";
+  let tab = "discover";
+  try {
+    view = localStorage.getItem("mediabridge.view") || "dash";
+    tab = localStorage.getItem("mediabridge.tab") || "discover";
+  } catch {}
+  if (view !== "rr") {
+    show("dash");
+    return;
+  }
+  if (!mbTitles[tab]) tab = "discover";
+  if (!isAdmin && (tab === "remote" || tab === "limits")) tab = "discover";
+  mbLib.tab = tab;
+  mbOpen();
 }
 
 function mbClose() {
@@ -7965,6 +7994,7 @@ if (mbBody) {
     const btn = ev.target.closest("[data-rrtab]");
     if (!btn) return;
     mbLib.tab = btn.dataset.rrtab;
+    try { localStorage.setItem("mediabridge.tab", mbLib.tab); } catch {}
     mbRenderTabs();
     mbLoad();
   });
