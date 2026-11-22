@@ -14,7 +14,8 @@
                          "password":  "",
                          "noauth":  false,
                          "transauth":  false,
-                         "defaultAuth":  "jelly"
+                         "defaultAuth":  "jelly",
+                         "seeding":  false
                      },
     "radarr":  {
                    "host":  "127.0.0.1",
@@ -37,5 +38,10 @@
                       "enabled":  false,
                       "apiKey":  "",
                       "baseUrl":  "https://torrentio.strem.fun"
-                  }
+                  },
+    "library":  {
+                    "movies":  "",
+                    "tv":  "",
+                    "mode":  "auto"
+                }
 }

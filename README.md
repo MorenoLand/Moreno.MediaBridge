@@ -85,6 +85,7 @@ Everything lives in `config.json` next to the binary. Copy
 | `transmission.noauth` | `false` | Allows Transmission sign-in when the daemon has no auth. |
 | `transmission.transauth` | `false` | Removes the login page: signs in against Transmission on load. Requires `transmission.username`. |
 | `transmission.defaultAuth` | `jelly` | Which method the login page offers first: `jelly` or `trans`. |
+| `transmission.seeding` | `false` | Uploads are stopped when a download completes: MediaBridge enforces a zero seed ratio, stops anything seeding, and re-checks every minute. Set `true` to allow normal seeding. |
 | `radarr.host` / `port` / `apiKey` | *(none)* | Optional Radarr integration. Leave `apiKey` empty to disable. |
 | `sonarr.host` / `port` / `apiKey` | *(none)* | Optional Sonarr integration. Leave `apiKey` empty to disable. |
 | `sessionTTLMinutes` | `720` | Idle lifetime of a login. |
@@ -115,7 +116,7 @@ Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 `MEDIABRIDGE_SONARR_PORT`, `MEDIABRIDGE_SONARR_HOST`,
 `MEDIABRIDGE_TRANSMISSION_USERNAME`, `MEDIABRIDGE_TRANSMISSION_PASSWORD`,
 `MEDIABRIDGE_DEFAULT_AUTH`, `MEDIABRIDGE_TRANSMISSION_NOAUTH`,
-`MEDIABRIDGE_TRANSAUTH`.
+`MEDIABRIDGE_TRANSAUTH`, `MEDIABRIDGE_SEEDING`.
 
 ## Using it without Radarr/Sonarr
 

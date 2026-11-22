@@ -121,6 +121,10 @@ type TransmissionConfig struct {
 	// DefaultAuth decides which sign-in method the login page offers first:
 	// "jelly" (default) or "trans".
 	DefaultAuth string `json:"defaultAuth"`
+	// Seeding allows uploads and post-completion seeding. It is disabled by
+	// default: MediaBridge enforces a 0 ratio, caps uploads at zero, and stops
+	// anything that is seeding. Set true to allow normal seeding.
+	Seeding bool `json:"seeding"`
 }
 
 // TransmissionAuth reports whether the Transmission sign-in option should be
@@ -215,6 +219,7 @@ func loadConfig(path string) (Config, error) {
 	envString("MEDIABRIDGE_DEFAULT_AUTH", &cfg.Transmission.DefaultAuth)
 	envBool("MEDIABRIDGE_TRANSMISSION_NOAUTH", &cfg.Transmission.NoAuth)
 	envBool("MEDIABRIDGE_TRANSAUTH", &cfg.Transmission.TransAuth)
+	envBool("MEDIABRIDGE_SEEDING", &cfg.Transmission.Seeding)
 
 	if cfg.Transmission.PollSeconds < 1 {
 		cfg.Transmission.PollSeconds = 1
