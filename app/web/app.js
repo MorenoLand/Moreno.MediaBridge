@@ -5211,7 +5211,8 @@ function renderRemoteBrowse() {
   }
   b.appendChild(crumb);
 
-  const list = remoteNode("div", "remote-list remote-cards");
+  const posterMode = remoteState.view && !remoteState.series;
+  const list = remoteNode("div", "remote-list remote-cards" + (posterMode ? " poster-cards" : ""));
   b.appendChild(list);
 
   if (remoteState.series) {

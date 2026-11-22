@@ -3093,6 +3093,13 @@ body.is-embedded .login-wrap {
 .remote-cards .remote-action { align-self: flex-start; margin-top: auto; }
 .remote-row.remote-clickable { cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
 .remote-row.remote-clickable:hover { border-color: rgba(255, 255, 255, 0.3); transform: translateY(-2px); }
+.remote-cards.poster-cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.poster-cards .remote-row { padding: 0; gap: 0; overflow: hidden; }
+.poster-cards .remote-thumb { width: 100%; height: auto; aspect-ratio: 2 / 3; border-radius: 8px 8px 0 0; }
+.poster-cards .remote-meta { padding: 7px 8px 0; }
+.poster-cards .remote-name { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
+.poster-cards .remote-sub { font-size: 11px; }
+.poster-cards .remote-action { margin: 7px 8px 8px; }
 
 /* Remote batches in the normal download area. */
 .remote-batch-card { cursor: pointer; }
