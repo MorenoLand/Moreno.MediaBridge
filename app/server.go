@@ -119,6 +119,15 @@ func (s *server) torrentsCacheAge() time.Duration {
 	return time.Since(s.torrentsAt)
 }
 
+// invalidateTorrentsCache makes the next poll read Transmission again. Every
+// mutation calls this so a just-added torrent shows up immediately instead of
+// waiting out the ten-second list cache.
+func (s *server) invalidateTorrentsCache() {
+	s.torrentsMu.Lock()
+	s.torrentsAt = time.Time{}
+	s.torrentsMu.Unlock()
+}
+
 func (s *server) torrentsCache() []Torrent {
 	s.torrentsMu.Lock()
 	defer s.torrentsMu.Unlock()
@@ -928,6 +937,7 @@ func (s *server) handleTorrentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.invalidateTorrentsCache()
 	payload, err := s.torrentsPayload(r.Context())
 	if err != nil {
 		log.Printf("torrent-get after action: %v", err)
@@ -1047,6 +1057,7 @@ func (s *server) handleTorrentAdd(w http.ResponseWriter, r *http.Request) {
 		msg += " (from " + fileName + ")"
 	}
 	infoLog.Printf("torrent-add: %s id=%d duplicate=%v", res.Name, res.ID, res.Duplicate)
+	s.invalidateTorrentsCache()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"added": res.Added, "duplicate": res.Duplicate,
 		"id": res.ID, "name": res.Name, "message": msg,
@@ -1275,6 +1286,9 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		res.Error = err.Error()
 		res.Warnings = append(res.Warnings, err.Error())
+	}
+	if res.TorrentRemoved {
+		s.invalidateTorrentsCache()
 	}
 
 	if err != nil {

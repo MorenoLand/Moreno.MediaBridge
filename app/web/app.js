@@ -5325,7 +5325,6 @@ async function downloadFindrr(item, btn) {
     btn.textContent = "Added";
     btn.closest(".findrr-row")?.classList.add("added");
     showBanner(`Added ${item.title}.`, true);
-    void tick();
   } catch (err) {
     btn.disabled = false;
     btn.textContent = "Download";
