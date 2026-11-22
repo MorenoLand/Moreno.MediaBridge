@@ -73,6 +73,10 @@ const el = {
   findrrMsg: $("findrr-msg"),
   findrrResults: $("findrr-results"),
   findrrSubmit: $("findrr-submit"),
+  findrrCount: $("findrr-count"),
+  findrrSort: $("findrr-sort"),
+  findrrFilters: $("findrr-filters"),
+  findrrClear: $("findrr-clear"),
   askModal: $("ask-modal"),
   askTitle: $("ask-title"),
   askMessage: $("ask-message"),
@@ -5157,70 +5161,148 @@ function renderRemoteJobs(jobs) {
   }
 }
 
+let findrrItems = [];
+let findrrFilter = "all";
+let findrrSort = "seeders";
+let findrrBusy = false;
+
+function findrrResolution(title) {
+  const text = String(title || "").toLowerCase();
+  if (/\b(2160p|4k|uhd)\b/.test(text)) return "2160p";
+  if (/\b1080p\b/.test(text)) return "1080p";
+  if (/\b(720p|720)\b/.test(text)) return "720p";
+  if (/\b480p\b/.test(text)) return "480p";
+  return "";
+}
+
+function findrrMessage(text, error) {
+  el.findrrMsg.hidden = !text;
+  el.findrrMsg.textContent = text || "";
+  el.findrrMsg.className = "findrr-msg" + (error ? " error" : "");
+}
+
+function findrrVisible() {
+  const rows = findrrItems.filter((item) => findrrFilter === "all" || findrrResolution(item.title) === findrrFilter);
+  const sorted = rows.slice();
+  if (findrrSort === "size-desc") sorted.sort((a, b) => b.size - a.size);
+  else if (findrrSort === "size-asc") sorted.sort((a, b) => a.size - b.size);
+  else if (findrrSort === "title") sorted.sort((a, b) => a.title.localeCompare(b.title));
+  else sorted.sort((a, b) => b.seeders - a.seeders);
+  return sorted;
+}
+
+function findrrRow(item) {
+  const row = remoteNode("div", "findrr-row");
+  const poster = remoteNode("div", "findrr-poster" + (item.poster ? " has-art" : ""));
+  if (item.poster) poster.style.backgroundImage = `url("${item.poster}")`;
+  else poster.appendChild(remoteNode("span", "findrr-fallback", "?"));
+  row.appendChild(poster);
+
+  const body = remoteNode("div", "findrr-body");
+  body.appendChild(remoteNode("p", "findrr-title", item.title || "Torrentio release"));
+  const meta = remoteNode("div", "findrr-meta");
+  const resolution = findrrResolution(item.title);
+  if (resolution) meta.appendChild(remoteNode("span", "findrr-badge", resolution === "2160p" ? "4K" : resolution));
+  meta.appendChild(remoteNode("span", "findrr-fact", bytes(item.size)));
+  const seedClass = item.seeders >= 50 ? " good" : item.seeders >= 5 ? " mid" : " bad";
+  const seeds = remoteNode("span", "findrr-fact findrr-seed" + seedClass);
+  seeds.innerHTML = icon("arrowUp");
+  seeds.appendChild(document.createTextNode(` ${item.seeders}`));
+  meta.appendChild(seeds);
+  body.appendChild(meta);
+  row.appendChild(body);
+
+  const actions = remoteNode("div", "findrr-actions");
+  const copy = remoteNode("button", "findrr-icon-btn", "");
+  copy.type = "button";
+  copy.title = "Copy magnet link";
+  copy.setAttribute("aria-label", "Copy magnet link");
+  copy.innerHTML = icon("copy");
+  copy.addEventListener("click", () => copyText(item.magnet, "magnet link"));
+  actions.appendChild(copy);
+  const btn = remoteNode("button", "primary-btn findrr-download", "Download");
+  btn.type = "button";
+  btn.addEventListener("click", () => void downloadFindrr(item, btn));
+  actions.appendChild(btn);
+  row.appendChild(actions);
+  return row;
+}
+
+function paintFindrr() {
+  const rows = findrrVisible();
+  el.findrrResults.replaceChildren();
+  if (!findrrItems.length) {
+    el.findrrCount.textContent = "Search for a title";
+    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "Search Torrentio for a movie or show."));
+    return;
+  }
+  el.findrrCount.textContent = rows.length === findrrItems.length
+    ? `${rows.length} release${rows.length === 1 ? "" : "s"}`
+    : `${rows.length} of ${findrrItems.length} releases`;
+  if (!rows.length) {
+    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "No releases at this resolution."));
+    return;
+  }
+  for (const item of rows) el.findrrResults.appendChild(findrrRow(item));
+}
+
+function renderFindrr(items) {
+  findrrItems = items;
+  paintFindrr();
+}
+
 function openFindrr() {
   if (!el.findrrModal) return;
   el.findrrModal.hidden = false;
-  el.findrrMsg.textContent = "";
-  el.findrrMsg.className = "sort-msg";
-  el.findrrResults.replaceChildren();
+  findrrMessage("");
+  el.findrrClear.hidden = !el.findrrQuery.value;
+  paintFindrr();
   el.findrrQuery.focus();
   el.findrrQuery.select();
 }
 
 function closeFindrr() {
   el.findrrModal.hidden = true;
-  el.findrrResults.replaceChildren();
-  el.findrrMsg.textContent = "";
-}
-
-function renderFindrr(items) {
-  el.findrrResults.replaceChildren();
-  if (!items.length) {
-    el.findrrMsg.textContent = "No releases found.";
-    el.findrrMsg.className = "sort-msg error";
-    return;
-  }
-  el.findrrMsg.textContent = `${items.length} release${items.length === 1 ? "" : "s"}`;
-  el.findrrMsg.className = "sort-msg";
-  for (const item of items) {
-    const row = remoteNode("div", "remote-row");
-    if (item.poster) {
-      const poster = remoteNode("div", "remote-thumb has-art");
-      poster.style.backgroundImage = `url("${item.poster}")`;
-      row.appendChild(poster);
-    }
-    const meta = remoteNode("div", "remote-meta");
-    meta.appendChild(remoteNode("p", "remote-name", item.title));
-    meta.appendChild(remoteNode("p", "remote-sub", `${bytes(item.size)} · ${item.seeders} seeder${item.seeders === 1 ? "" : "s"}`));
-    row.appendChild(meta);
-    const btn = remoteNode("button", "primary-btn remote-action", "Download");
-    btn.type = "button";
-    btn.addEventListener("click", () => void downloadFindrr(item, btn));
-    row.appendChild(btn);
-    el.findrrResults.appendChild(row);
-  }
+  findrrMessage("");
 }
 
 async function runFindrr() {
+  if (findrrBusy) return;
   const q = el.findrrQuery.value.trim();
   if (!q) {
-    el.findrrMsg.textContent = "Type a title to search.";
-    el.findrrMsg.className = "sort-msg error";
+    findrrMessage("Type a title to search.", true);
+    el.findrrQuery.focus();
     return;
   }
+  findrrBusy = true;
   el.findrrSubmit.disabled = true;
   el.findrrSubmit.textContent = "Searching…";
-  el.findrrMsg.textContent = "Searching Torrentio…";
-  el.findrrMsg.className = "sort-msg";
+  findrrMessage("");
+  el.findrrCount.textContent = "Searching Torrentio…";
+  el.findrrResults.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const sk = remoteNode("div", "findrr-row findrr-skeleton");
+    sk.appendChild(remoteNode("div", "findrr-poster"));
+    const body = remoteNode("div", "findrr-body");
+    body.appendChild(remoteNode("span", "findrr-sk-line wide"));
+    body.appendChild(remoteNode("span", "findrr-sk-line"));
+    sk.appendChild(body);
+    el.findrrResults.appendChild(sk);
+  }
   try {
     const data = await api("api/findrr?q=" + encodeURIComponent(q));
+    if (!findrrBusy) return;
     renderFindrr(data.items || []);
+    if (!findrrItems.length) findrrMessage("No releases found.", true);
   } catch (err) {
-    el.findrrMsg.textContent = String(err.message || err);
-    el.findrrMsg.className = "sort-msg error";
+    findrrItems = [];
+    paintFindrr();
+    findrrMessage(String(err.message || err), true);
   } finally {
+    findrrBusy = false;
     el.findrrSubmit.disabled = false;
     el.findrrSubmit.textContent = "Search";
+    el.findrrClear.hidden = !el.findrrQuery.value;
   }
 }
 
@@ -5233,6 +5315,7 @@ async function downloadFindrr(item, btn) {
   try {
     await api("api/torrent/add", { method: "POST", body });
     btn.textContent = "Added";
+    btn.closest(".findrr-row")?.classList.add("added");
     showBanner(`Added ${item.title}.`, true);
     void tick();
   } catch (err) {
@@ -5241,7 +5324,6 @@ async function downloadFindrr(item, btn) {
     showBanner(String(err.message || err));
   }
 }
-
 if (el.findrrOpen) {
   el.findrrOpen.addEventListener("click", openFindrr);
   el.findrrClose.addEventListener("click", closeFindrr);
@@ -5252,8 +5334,33 @@ if (el.findrrOpen) {
     ev.preventDefault();
     void runFindrr();
   });
+  el.findrrQuery.addEventListener("input", () => {
+    el.findrrClear.hidden = !el.findrrQuery.value;
+  });
+  el.findrrClear.addEventListener("click", () => {
+    el.findrrQuery.value = "";
+    el.findrrClear.hidden = true;
+    el.findrrQuery.focus();
+  });
+  el.findrrSort.addEventListener("change", () => {
+    findrrSort = el.findrrSort.value;
+    paintFindrr();
+  });
+  el.findrrFilters.addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".findrr-chip");
+    if (!chip) return;
+    findrrFilter = chip.dataset.res || "all";
+    for (const button of el.findrrFilters.querySelectorAll(".findrr-chip")) {
+      button.classList.toggle("on", button === chip);
+    }
+    paintFindrr();
+  });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !el.findrrModal.hidden) closeFindrr();
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && !el.findrrOpen.hidden) {
+      ev.preventDefault();
+      openFindrr();
+    }
   });
 }
 

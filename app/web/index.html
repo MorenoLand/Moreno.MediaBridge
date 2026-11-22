@@ -335,20 +335,39 @@
 </div>
 
 <div id="findrr-modal" class="modal" hidden>
-  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Findrr">
-    <div class="modal-head">
-      <h2>Findrr</h2>
+  <div class="modal-card findrr-card" role="dialog" aria-modal="true" aria-label="Findrr">
+    <div class="modal-head findrr-head">
+      <div>
+        <h2>Findrr</h2>
+        <p class="findrr-sub">Torrentio search</p>
+      </div>
       <button type="button" id="findrr-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
     </div>
-    <form id="findrr-form" class="add-form">
-      <label for="findrr-query">Search Torrentio</label>
-      <div class="add-url-row">
+    <form id="findrr-form" class="findrr-form">
+      <div class="findrr-search">
+        <span class="findrr-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span>
         <input id="findrr-query" type="text" spellcheck="false" placeholder="Movie or show title" aria-label="Search Torrentio">
-        <button type="submit" class="primary-btn" id="findrr-submit">Search</button>
+        <button type="button" id="findrr-clear" class="findrr-clear" title="Clear search" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
       </div>
+      <button type="submit" class="primary-btn findrr-go" id="findrr-submit">Search</button>
     </form>
-    <p id="findrr-msg" class="sort-msg"></p>
-    <div id="findrr-results" class="remote-browse"></div>
+    <div class="findrr-tools">
+      <span id="findrr-count" class="findrr-count">Search for a title</span>
+      <select id="findrr-sort" class="findrr-sort" aria-label="Sort results">
+        <option value="seeders">Most seeders</option>
+        <option value="size-desc">Largest first</option>
+        <option value="size-asc">Smallest first</option>
+        <option value="title">Title</option>
+      </select>
+    </div>
+    <div id="findrr-filters" class="findrr-filters" role="group" aria-label="Resolution">
+      <button type="button" class="findrr-chip on" data-res="all">All</button>
+      <button type="button" class="findrr-chip" data-res="2160p">4K</button>
+      <button type="button" class="findrr-chip" data-res="1080p">1080p</button>
+      <button type="button" class="findrr-chip" data-res="720p">720p</button>
+    </div>
+    <p id="findrr-msg" class="findrr-msg" hidden></p>
+    <div id="findrr-results" class="findrr-results"></div>
   </div>
 </div>
 
