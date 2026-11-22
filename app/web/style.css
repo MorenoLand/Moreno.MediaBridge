@@ -2843,7 +2843,8 @@ body.is-embedded .login-wrap {
 }
 .remote-add-form input:focus { outline: none; border-color: rgba(88, 166, 255, 0.65); }
 .remote-add-form .primary-btn, .remote-add-form .ghost-btn { padding: 0 12px; font-size: 12.5px; }
-.remote-msg { min-height: 17px; margin: 0; padding: 6px 18px; color: var(--muted); font-size: 12px; }
+.remote-msg { min-height: 0; margin: 0; padding: 8px 18px; border-top: 1px solid var(--line); background: rgba(0, 0, 0, 0.18); color: var(--muted); font-size: 12px; flex: none; }
+.remote-msg:empty { display: none; }
 .remote-msg.error { color: #ffb4b4; }
 .remote-search { display: flex; padding: 2px 18px 8px; }
 .remote-search input {
