@@ -46,6 +46,14 @@ func TestLiveDiscover(t *testing.T) {
 		t.Fatalf("thin detail %+v", detail)
 	}
 	t.Logf("detail: %s (%d) %.1f/10 %d genres", detail.Title, detail.Year, detail.Rating, len(detail.Genres))
+	tv, err := client.TitleDetail(ctx, "tv", 1399)
+	if err != nil {
+		t.Fatalf("tv detail: %v", err)
+	}
+	if len(tv.Seasons) == 0 || len(tv.Cast) == 0 || len(tv.Recommendations) == 0 {
+		t.Fatalf("thin tv detail: seasons=%d cast=%d recs=%d", len(tv.Seasons), len(tv.Cast), len(tv.Recommendations))
+	}
+	t.Logf("tv detail: %s seasons=%d cast=%d recs=%d networks=%v", tv.Title, len(tv.Seasons), len(tv.Cast), len(tv.Recommendations), tv.Networks)
 }
 
 // TestLiveCatalogSummary checks the imported catalog against Jellyfin without

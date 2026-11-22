@@ -22,6 +22,8 @@
 /requests.json.tmp
 /indexers.json
 /indexers.json.tmp
+/users.json
+/users.json.tmp
 
 # Build output
 /mediabridge.exe

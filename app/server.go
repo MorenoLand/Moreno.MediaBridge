@@ -67,13 +67,14 @@ type server struct {
 	seedingSweepAt time.Time
 	allowOnce      sync.Once
 
-	catalog    *CatalogStore
-	indexers   *IndexerStore
-	requests   *RequestStore
-	downloads  *DownloadStore
-	libMu      sync.Mutex
-	libSnap    *librarySnapshot
-	configFile string
+	catalog      *CatalogStore
+	indexers     *IndexerStore
+	requests     *RequestStore
+	downloads    *DownloadStore
+	userPolicies *UserPolicyStore
+	libMu        sync.Mutex
+	libSnap      *librarySnapshot
+	configFile   string
 
 	sessionMu         sync.Mutex
 	sessionCached     any
@@ -273,6 +274,7 @@ func Run() {
 	// restarts. Short sessions stay memory-only by design.
 	sessionsFile, artworkFile, remoteFile, remoteJobsFile := "", "", "", ""
 	catalogFile, indexersFile, requestsFile, downloadsFile := "", "", "", ""
+	usersFile := ""
 	configFile := ""
 	dir := ""
 	if abs, err := filepath.Abs(*configPath); err == nil {
@@ -286,6 +288,7 @@ func Run() {
 		indexersFile = filepath.Join(dir, "indexers.json")
 		requestsFile = filepath.Join(dir, "requests.json")
 		downloadsFile = filepath.Join(dir, "downloads.json")
+		usersFile = filepath.Join(dir, "users.json")
 	}
 	logPath := cfg.LogFile
 	if logPath == "" {
@@ -316,6 +319,10 @@ func Run() {
 	if err != nil {
 		log.Fatalf("downloads: %v", err)
 	}
+	userPolicies, err := loadUserPolicyStore(usersFile)
+	if err != nil {
+		log.Fatalf("users: %v", err)
+	}
 
 	srv := &server{
 		cfg:          cfg,
@@ -332,6 +339,7 @@ func Run() {
 		indexers:     indexers,
 		requests:     requests,
 		downloads:    downloads,
+		userPolicies: userPolicies,
 		secureCookie: cfg.SecureCookie,
 		bgPool:       backgroundPoolFor(cfg.LoginBackground),
 		assetV:       assetVersion(),
@@ -470,6 +478,8 @@ func Run() {
 	mux.HandleFunc("/api/rr/indexers/remove", srv.handleRRIndexerRemove)
 	mux.HandleFunc("/api/rr/profiles", srv.handleRRProfiles)
 	mux.HandleFunc("/api/rr/limits", srv.handleRRLimits)
+	mux.HandleFunc("/api/rr/settings", srv.handleRRLimits)
+	mux.HandleFunc("/api/rr/users", srv.handleRRUsers)
 	mux.HandleFunc("/api/rr/import-arrs", srv.handleRRImportArrs)
 	if srv.cfg.Torrentio.Enabled {
 		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)

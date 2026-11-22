@@ -84,10 +84,12 @@ type RRConfig struct {
 	SearchIntervalMinutes int     `json:"searchIntervalMinutes"`
 	MaxGrabs              int     `json:"maxGrabs"`
 	Profile               string  `json:"profile"`
-	MaxResolution         int     `json:"maxResolution"`
-	MovieMaxSizeGB        float64 `json:"movieMaxSizeGB"`
-	TVMaxSizeGB           float64 `json:"tvMaxSizeGB"`
-	MinSeeders            int     `json:"minSeeders"`
+	MaxResolution         int      `json:"maxResolution"`
+	MovieMaxSizeGB        float64  `json:"movieMaxSizeGB"`
+	TVMaxSizeGB           float64  `json:"tvMaxSizeGB"`
+	MinSeeders            int      `json:"minSeeders"`
+	AllowedLanguages      []string `json:"allowedLanguages"`
+	AllowMultiAudio       bool     `json:"allowMultiAudio"`
 }
 
 type LibraryConfig struct {

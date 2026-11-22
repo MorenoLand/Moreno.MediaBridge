@@ -120,6 +120,29 @@ func (j *JellyfinClient) Authenticate(ctx context.Context, username, password st
 	return auth.AccessToken, auth.User, nil
 }
 
+// Users lists Jellyfin accounts using the server API key.
+func (j *JellyfinClient) Users(ctx context.Context) ([]JellyfinUser, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, j.baseURL+"/Users", nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("X-Emby-Token", j.cfg.APIKey)
+	resp, err := j.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("jellyfin: %s", resp.Status)
+	}
+	var users []JellyfinUser
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&users); err != nil {
+		return nil, err
+	}
+	return users, nil
+}
+
 // Ping reports whether Jellyfin is reachable. Used by /api/health.
 func (j *JellyfinClient) Ping(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, j.baseURL+"/System/Info/Public", nil)

@@ -152,6 +152,27 @@ type tmdbDetails struct {
 	Genres         []struct {
 		Name string `json:"name"`
 	} `json:"genres"`
+	Networks []struct {
+		Name string `json:"name"`
+	} `json:"networks"`
+	ProductionCompanies []struct {
+		Name string `json:"name"`
+	} `json:"production_companies"`
+	NumberOfSeasons  int    `json:"number_of_seasons"`
+	NumberOfEpisodes int    `json:"number_of_episodes"`
+	LastAirDate      string `json:"last_air_date"`
+	OriginalLanguage string `json:"original_language"`
+	Homepage         string `json:"homepage"`
+	Credits          struct {
+		Cast []struct {
+			Name        string `json:"name"`
+			Character   string `json:"character"`
+			ProfilePath string `json:"profile_path"`
+		} `json:"cast"`
+	} `json:"credits"`
+	Recommendations struct {
+		Results []tmdbSearchResult `json:"results"`
+	} `json:"recommendations"`
 	ExternalIDs struct {
 		IMDB string `json:"imdb_id"`
 		TVDB int64  `json:"tvdb_id"`

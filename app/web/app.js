@@ -1209,6 +1209,8 @@ function show(view) {
   if (rr) rr.hidden = view !== "rr";
   const libToggle = document.getElementById("rr-open");
   if (libToggle) libToggle.classList.toggle("on", view === "rr");
+  const viewToggle = document.getElementById("view-toggle");
+  if (viewToggle) viewToggle.title = view === "rr" ? "Back to transfers" : "Toggle card view";
   if (view === "dash") void initClipboardPrompt();
 }
 
@@ -3583,6 +3585,10 @@ for (const b of el.toolbar.querySelectorAll("button[data-action]")) {
 
 if (el.viewToggle) {
   el.viewToggle.addEventListener("click", () => {
+    if (mbView && !mbView.hidden) {
+      mbClose();
+      return;
+    }
     setView(view === "cards" ? "list" : "cards");
   });
 }
@@ -7202,9 +7208,8 @@ const mbTitles = {
   discover: ["Discover", "Search titles and releases, or request something new"],
   library: ["Catalog", "Everything MediaBridge tracks, with what Jellyfin has"],
   requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
-  downloads: ["Downloads", "Grabs started by MediaBridge and their import state"],
   remote: ["Remote Jellyfin", "Pull movies and seasons from another Jellyfin server"],
-  limits: ["Limits", "Cap quality and file size for every native search"],
+  limits: ["Settings", "Quality, languages, and automation for native downloads"],
   indexers: ["Indexers", "Sources used for every release search"],
 };
 
@@ -7294,8 +7299,7 @@ async function mbLoad() {
     if (mbLib.tab === "discover") await mbRenderDiscover();
     else if (mbLib.tab === "library") await mbRenderLibrary();
     else if (mbLib.tab === "requests") await mbRenderRequests();
-    else if (mbLib.tab === "downloads") await mbRenderDownloads();
-    else if (mbLib.tab === "limits") await mbRenderLimits();
+    else if (mbLib.tab === "limits") await mbRenderSettings();
     else await mbRenderIndexers();
   } catch (err) {
     mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
@@ -7369,16 +7373,18 @@ async function mbOpenTitle(mediaType, id) {
     const d = data.detail || {};
     const catalog = data.catalog;
     const request = data.request;
-    const bits = [d.year, d.runtime ? `${d.runtime} min` : "", d.rating ? `${d.rating.toFixed(1)} (${d.votes || 0})` : ""].filter(Boolean);
+    const bits = [d.year, d.runtime ? `${d.runtime} min` : "", d.status, d.seasonCount ? `${d.seasonCount} seasons` : "", d.rating ? `${d.rating.toFixed(1)} (${d.votes || 0})` : ""].filter(Boolean);
     const genres = (d.genres || []).join(" · ");
+    const orgs = [...(d.networks || []), ...(d.studios || [])].filter((value, index, all) => all.indexOf(value) === index).slice(0, 4).join(" · ");
     const backdrop = d.backdrop
       ? `linear-gradient(rgba(8,11,16,.78), rgba(8,11,16,.94)), url('${mbEscape(d.backdrop)}')`
       : `linear-gradient(rgba(8,11,16,.9), rgba(8,11,16,.96))`;
     const actions = [];
     if (request) actions.push(`<button type="button" class="ghost-btn danger" data-detail-act="cancel" data-request="${mbEscape(request.id)}">Remove request</button>`);
     else actions.push(`<button type="button" class="primary-btn" data-detail-act="request">Request</button>`);
+    if (isAdmin) actions.push(`<button type="button" class="ghost-btn" data-detail-act="pick">Pick release</button>`);
     if (isAdmin && catalog) {
-      actions.push(`<button type="button" class="ghost-btn" data-detail-act="search">Search releases</button>`);
+      actions.push(`<button type="button" class="ghost-btn" data-detail-act="search">Auto search</button>`);
       actions.push(`<button type="button" class="ghost-btn" data-detail-act="unmonitor">Remove from catalog</button>`);
     }
     if (isAdmin && !catalog) actions.push(`<button type="button" class="ghost-btn" data-detail-act="add">Add to catalog</button>`);
@@ -7391,6 +7397,7 @@ async function mbOpenTitle(mediaType, id) {
           <p class="rr-detail-meta">${mbEscape(bits.join(" · ") + (genres ? " · " + genres : ""))}</p>
           ${d.tagline ? `<p class="rr-detail-tagline">${mbEscape(d.tagline)}</p>` : ""}
           <p class="rr-detail-overview">${mbEscape(d.overview || "No overview available.")}</p>
+          ${orgs ? `<p class="rr-detail-facts">${mbEscape(orgs)}</p>` : ""}
           <div class="rr-detail-actions">
             ${data.available ? `<span class="rr-badge ok">available</span>` : ""}
             ${catalog ? `<span class="rr-badge">in catalog</span>` : ""}
@@ -7399,9 +7406,45 @@ async function mbOpenTitle(mediaType, id) {
           </div>
         </div>
       </div>
+      ${(d.seasons || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">Seasons</h3>
+        <div class="rr-season-list">${d.seasons.map((season) => `<div class="rr-season-row">
+          <span class="rr-season-num">S${season.seasonNumber}</span>
+          <span class="rr-season-meta">${season.episodeCount} episodes${season.airDate ? " · " + mbEscape(season.airDate) : ""}</span>
+          <button type="button" class="ghost-btn" data-detail-season="${season.seasonNumber}">Request season</button>
+        </div>`).join("")}</div>
+      </section>` : ""}
+      ${(d.cast || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">Cast</h3>
+        <div class="rr-cast">${d.cast.map((member) => `<div class="rr-cast-card">
+          ${member.photo ? `<img loading="lazy" src="${mbEscape(member.photo)}" alt="">` : `<span class="rr-cast-photo"></span>`}
+          <span class="rr-cast-name">${mbEscape(member.name)}</span>
+          ${member.character ? `<span class="rr-cast-role">${mbEscape(member.character)}</span>` : ""}
+        </div>`).join("")}</div>
+      </section>` : ""}
+      ${(d.recommendations || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">More like this</h3>
+        <div class="rr-grid">${d.recommendations.map((rec) => `<div class="rr-item link" data-title-type="${mbEscape(rec.mediaType)}" data-title-id="${rec.id}">
+          ${mbPoster(rec.poster, rec.title)}
+          <div class="rr-item-body">
+            <div class="rr-item-title">${mbEscape(rec.title)}</div>
+            <div class="rr-item-sub">${mbEscape((rec.mediaType === "tv" ? "TV" : "Movie") + (rec.year ? " · " + rec.year : ""))}</div>
+          </div>
+        </div>`).join("")}</div>
+      </section>` : ""}
     </div>`;
     mbBody.querySelectorAll("[data-detail-act]").forEach((btn) => {
       btn.addEventListener("click", () => mbDetailAction(btn.dataset.detailAct, btn.dataset.request || ""));
+    });
+    mbBody.querySelectorAll("[data-detail-season]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const season = parseInt(btn.dataset.detailSeason, 10);
+        try {
+          await api("api/rr/requests", { method: "POST", body: JSON.stringify({ mediaType, tmdbId: id, seasons: [season] }) });
+          mbSay(`Requested season ${season}`);
+          await mbOpenTitle(mediaType, id);
+        } catch (err) { mbSay(err.message, true); }
+      });
     });
   } catch (err) {
     mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
@@ -7412,6 +7455,10 @@ async function mbDetailAction(act, requestID) {
   const current = mbLib.currentTitle || {};
   const { mediaType, id } = current;
   try {
+    if (act === "pick") {
+      await mbOpenReleases(mediaType, id, requestID || "");
+      return;
+    }
     if (act === "back") {
       mbLib.tab = mbLib.returnTab || "discover";
       mbRenderTabs();
@@ -7450,6 +7497,67 @@ async function mbDetailAction(act, requestID) {
     }
   } catch (err) {
     mbSay(err.message, true);
+  }
+}
+
+async function mbOpenReleases(mediaType, tmdbId, requestID) {
+  const itemID = `${mediaType}:${tmdbId}`;
+  try {
+    if (!mbLib.catalog.some((item) => item.id === itemID)) {
+      await api("api/rr/catalog", { method: "POST", body: JSON.stringify({ mediaType, tmdbId }) });
+    }
+  } catch (err) {
+    mbSay(err.message, true);
+    return;
+  }
+  let season = 0;
+  if (mediaType === "tv") {
+    const seasons = await mbSeasons("tv");
+    if (seasons === null) return;
+    season = (seasons && seasons[0]) || 0;
+  }
+  mbBody.innerHTML = `<p class="rr-empty">Searching releases…</p>`;
+  try {
+    const [data, meta] = await Promise.all([
+      api(`api/rr/releases?id=${encodeURIComponent(itemID)}${season ? `&season=${season}` : ""}`),
+      api(`api/rr/title?type=${encodeURIComponent(mediaType)}&id=${tmdbId}`).catch(() => null),
+    ]);
+    const releases = data.releases || [];
+    mbLib.pickerReleases = releases;
+    const poster = (meta && meta.detail && meta.detail.poster) || "";
+    const back = () => {
+      if (requestID) { mbLib.tab = "requests"; mbRenderTabs(); return mbLoad(); }
+      return mbOpenTitle(mediaType, tmdbId);
+    };
+    const cards = releases.map((rel, index) => {
+      const rejected = rel.rejected ? `<span class="rr-badge warn">${mbEscape(rel.rejected)}</span>` : "";
+      const metaText = `${rel.quality.name || "Unknown"} · ${bytes(rel.size)} · ${rel.seeders} seeders`;
+      return `<div class="rr-item pick-item">
+        ${mbPoster(poster, rel.title)}
+        <div class="rr-item-body">
+          <div class="rr-item-title">${mbEscape(rel.title)}</div>
+          <div class="rr-item-sub">${mbEscape(metaText)}</div>
+          <div class="rr-item-actions">${rejected}<button type="button" class="ghost-btn" data-pick-grab="${index}">Grab</button></div>
+        </div>
+      </div>`;
+    }).join("");
+    const errors = (data.errors || []).length ? `<p class="rr-hint">${mbEscape((data.errors || []).join(" · "))}</p>` : "";
+    mbBody.innerHTML = `<button type="button" class="ghost-btn rr-detail-back" id="rr-picker-back">Back</button>${errors}${cards ? `<div class="rr-grid">${cards}</div>` : `<p class="rr-empty">No releases found.</p>`}`;
+    document.getElementById("rr-picker-back").addEventListener("click", back);
+    mbBody.querySelectorAll("[data-pick-grab]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rel = mbLib.pickerReleases[parseInt(btn.dataset.pickGrab, 10)];
+        if (!rel) return;
+        try {
+          await api("api/rr/grab", { method: "POST", body: JSON.stringify({ id: itemID, hash: rel.hash, season, force: true }) });
+          if (requestID) await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: requestID, status: "approved" }) });
+          mbSay(`Grabbed ${rel.quality.name}`);
+          await back();
+        } catch (err) { mbSay(err.message, true); }
+      });
+    });
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
   }
 }
 
@@ -7574,27 +7682,6 @@ function mbLookupCards(items) {
     .join("")}</div>`;
 }
 
-async function mbRenderLibrary() {
-  const data = await api("api/rr/catalog");
-  mbLib.catalog = data.items || [];
-  mbSetCount(`${mbLib.catalog.length} title${mbLib.catalog.length === 1 ? "" : "s"}`);
-  mbBody.innerHTML = `
-    <div class="rr-search">
-      <input id="rr-query" type="search" placeholder="Search TMDB for a movie or show" spellcheck="false" autocomplete="off">
-      <button type="button" id="rr-lookup-go" class="primary-btn">Search</button>
-    </div>
-    <div id="rr-lookup"></div>
-    <p class="findrr-sub" style="margin:14px 0 8px">Catalog · ${mbLib.catalog.length}</p>
-    <div id="rr-catalog">${mbCatalogRows(mbLib.catalog)}</div>`;
-  const input = document.getElementById("rr-query");
-  const go = () => mbLookup(input.value);
-  document.getElementById("rr-lookup-go").addEventListener("click", go);
-  input.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter") { ev.preventDefault(); go(); }
-  });
-  input.focus();
-}
-
 async function mbLookup(query) {
   const target = document.getElementById("rr-lookup");
   if (!target) return;
@@ -7615,11 +7702,12 @@ function mbRequestRows(items) {
   return items
     .map((req) => {
       const actions = isAdmin
-        ? `<button type="button" class="ghost-btn" data-rr-act="approve" data-id="${mbEscape(req.id)}">Approve</button>
+        ? `<button type="button" class="ghost-btn" data-rr-act="approve" data-id="${mbEscape(req.id)}" title="Approve and auto-pick the best release">Auto</button>
+           <button type="button" class="ghost-btn" data-rr-act="pickreq" data-id="${mbEscape(req.id)}" data-type="${mbEscape(req.mediaType)}" data-tmdb="${req.tmdbId}">Pick</button>
            <button type="button" class="ghost-btn" data-rr-act="decline" data-id="${mbEscape(req.id)}">Decline</button>`
         : "";
       return `<div class="rr-row">
-        ${mbPoster(req.poster)}
+        ${mbPoster(req.poster, req.title)}
         <div class="rr-row-main">
           <div class="rr-row-title">${mbEscape(req.title)}</div>
           <div class="rr-row-sub">${mbEscape(req.userName + " · " + req.status + (req.seasons && req.seasons.length ? " · S" + req.seasons.join(", S") : ""))}</div>
@@ -7637,47 +7725,68 @@ async function mbRenderRequests() {
   mbBody.innerHTML = `<p class="findrr-sub" style="margin:0 0 10px">${mbLib.requests.length} request(s)</p>` + mbRequestRows(mbLib.requests);
 }
 
-async function mbRenderDownloads() {
-  const data = await api("api/rr/downloads");
-  const items = data.items || [];
-  mbSetCount(`${items.length} grab${items.length === 1 ? "" : "s"}`);
-  if (!items.length) { mbBody.innerHTML = `<p class="rr-empty">No native grabs yet.</p>`; return; }
-  mbBody.innerHTML = items
-    .map((dl) => `<div class="rr-row">
-      <div class="rr-row-main">
-        <div class="rr-row-title">${mbEscape(dl.title)}</div>
-        <div class="rr-row-sub">${mbEscape(dl.status + " · " + dl.quality + " · " + dl.indexer + (dl.error ? " · " + dl.error : ""))}</div>
-      </div>
-    </div>`)
-    .join("");
-}
-
-async function mbRenderLimits() {
-  const data = await api("api/rr/limits");
+async function mbRenderSettings() {
+  const [data, userData] = await Promise.all([
+    api("api/rr/settings"),
+    api("api/rr/users").catch(() => ({ users: [] })),
+  ]);
+  const users = userData.users || [];
   const profiles = data.profiles || [];
   const resolutions = [[0, "Profile default"], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "2160p"]];
-  mbBody.innerHTML = `<form id="rr-limits-form" class="rr-form">
-    <div class="rr-form-head">
-      <div><h3>Download limits</h3><p>Hard caps applied to every native search and grab</p></div>
-      <span class="rr-badge">global</span>
-    </div>
-    <label>Quality profile
-      <select name="profile">${profiles.map((p) => `<option value="${mbEscape(p.id)}"${p.id === data.profile ? " selected" : ""}>${mbEscape(p.name)}</option>`).join("")}</select>
-    </label>
-    <label>Maximum resolution
-      <select name="maxResolution">${resolutions.map(([value, label]) => `<option value="${value}"${value === data.maxResolution ? " selected" : ""}>${label}</option>`).join("")}</select>
-    </label>
-    <label>Movie max size (GB)<input type="number" name="movieMaxSizeGB" min="0" step="0.5" value="${data.movieMaxSizeGB || 0}"></label>
-    <label>TV max size (GB)<input type="number" name="tvMaxSizeGB" min="0" step="0.5" value="${data.tvMaxSizeGB || 0}"></label>
-    <label>Minimum seeders<input type="number" name="minSeeders" min="0" step="1" value="${data.minSeeders || 0}"></label>
-    <div class="rr-form-actions"><button type="submit" class="primary-btn">Save limits</button></div>
+  const languages = data.languages || [];
+  const allowed = new Set(data.allowedLanguages || []);
+  mbBody.innerHTML = `<form id="rr-settings-form" class="rr-settings">
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Quality and size</h3><p>Hard caps applied to every native search and grab</p></div>
+      </div>
+      <label>Quality profile
+        <select name="profile">${profiles.map((p) => `<option value="${mbEscape(p.id)}"${p.id === data.profile ? " selected" : ""}>${mbEscape(p.name)}</option>`).join("")}</select>
+      </label>
+      <label>Maximum resolution
+        <select name="maxResolution">${resolutions.map(([value, label]) => `<option value="${value}"${value === data.maxResolution ? " selected" : ""}>${label}</option>`).join("")}</select>
+      </label>
+      <label>Movie max size (GB)<input type="number" name="movieMaxSizeGB" min="0" step="0.5" value="${data.movieMaxSizeGB || 0}"></label>
+      <label>TV max size (GB)<input type="number" name="tvMaxSizeGB" min="0" step="0.5" value="${data.tvMaxSizeGB || 0}"></label>
+      <label>Minimum seeders<input type="number" name="minSeeders" min="0" step="1" value="${data.minSeeders || 0}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Languages</h3><p>Reject release names tagged with audio you do not want; nothing selected means any language</p></div>
+      </div>
+      <div class="rr-languages wide">${languages.map((lang) => `<label class="rr-check"><input type="checkbox" name="language" value="${mbEscape(lang.code)}"${allowed.has(lang.code) ? " checked" : ""}> ${mbEscape(lang.name)}</label>`).join("")}</div>
+      <label class="rr-check wide"><input type="checkbox" name="allowMultiAudio"${data.allowMultiAudio ? " checked" : ""}> Allow multi-audio releases</label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Automation</h3><p>How the wanted list and new requests behave</p></div>
+      </div>
+      <label class="rr-check"><input type="checkbox" name="autoSearch"${data.autoSearch ? " checked" : ""}> Background search</label>
+      <label class="rr-check"><input type="checkbox" name="autoApprove"${data.autoApprove ? " checked" : ""}> Auto-approve requests</label>
+      <label>Search interval (minutes)<input type="number" name="searchIntervalMinutes" min="1" step="1" value="${data.searchIntervalMinutes || 30}"></label>
+      <label>Max grabs per pass<input type="number" name="maxGrabs" min="1" step="1" value="${data.maxGrabs || 3}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Users</h3><p>Per Jellyfin account request and auto-approve policy</p></div>
+      </div>
+      <div class="rr-users wide">${users.length ? users.map((user) => `<div class="rr-user-row" data-user-id="${mbEscape(user.id)}" data-user-name="${mbEscape(user.name)}">
+        <div class="rr-user-main">
+          <span class="rr-user-name">${mbEscape(user.name || user.id)}</span>
+          <span class="rr-user-sub">${user.requests || 0} request${user.requests === 1 ? "" : "s"}${user.admin ? " · administrator" : ""}</span>
+        </div>
+        <label class="rr-check"><input type="checkbox" data-user-allow${user.allowRequests ? " checked" : ""}> Requests</label>
+        <label class="rr-check"><input type="checkbox" data-user-auto${user.autoApprove ? " checked" : ""}> Auto-approve</label>
+      </div>`).join("") : `<p class="rr-hint">No Jellyfin users found. Check the Jellyfin API key.</p>`}</div>
+    </section>
+    <div class="rr-form-actions"><button type="submit" class="primary-btn">Save settings</button></div>
   </form>`;
-  const form = document.getElementById("rr-limits-form");
+  const form = document.getElementById("rr-settings-form");
   form.addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const fd = new FormData(form);
     try {
-      await api("api/rr/limits", {
+      await api("api/rr/settings", {
         method: "POST",
         body: JSON.stringify({
           profile: fd.get("profile"),
@@ -7685,10 +7794,34 @@ async function mbRenderLimits() {
           movieMaxSizeGB: parseFloat(fd.get("movieMaxSizeGB")) || 0,
           tvMaxSizeGB: parseFloat(fd.get("tvMaxSizeGB")) || 0,
           minSeeders: parseInt(fd.get("minSeeders"), 10) || 0,
+          autoSearch: fd.get("autoSearch") === "on",
+          autoApprove: fd.get("autoApprove") === "on",
+          searchIntervalMinutes: parseInt(fd.get("searchIntervalMinutes"), 10) || 30,
+          maxGrabs: parseInt(fd.get("maxGrabs"), 10) || 3,
+          allowedLanguages: [...form.querySelectorAll('input[name="language"]:checked')].map((input) => input.value),
+          allowMultiAudio: fd.get("allowMultiAudio") === "on",
         }),
       });
-      mbSay("Limits saved");
+      mbSay("Settings saved");
     } catch (err) { mbSay(err.message, true); }
+  });
+  form.querySelectorAll("[data-user-id]").forEach((row) => {
+    row.querySelectorAll("input").forEach((input) => {
+      input.addEventListener("change", async () => {
+        try {
+          await api("api/rr/users", {
+            method: "POST",
+            body: JSON.stringify({
+              id: row.dataset.userId,
+              name: row.dataset.userName,
+              allowRequests: row.querySelector("[data-user-allow]").checked,
+              autoApprove: row.querySelector("[data-user-auto]").checked,
+            }),
+          });
+          mbSay("User settings saved");
+        } catch (err) { mbSay(err.message, true); }
+      });
+    });
   });
 }
 
@@ -7814,6 +7947,8 @@ if (mbBody) {
         const status = act === "approve" ? "approved" : "declined";
         await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: btn.dataset.id, status }) });
         await mbRenderRequests();
+      } else if (act === "pickreq") {
+        await mbOpenReleases(btn.dataset.type, parseInt(btn.dataset.tmdb, 10), btn.dataset.id);
       } else if (act === "unindex") {
         if (!(await askConfirm("Remove this indexer?"))) return;
         await api("api/rr/indexers/remove", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });

@@ -3295,8 +3295,16 @@ body.is-embedded .login-wrap {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: rgba(15, 19, 26, 0.92);
+  background: rgba(255, 255, 255, 0.025);
 }
+.rr-settings { display: flex; flex-direction: column; gap: 14px; }
+.rr-settings .rr-form { margin: 0; }
+.rr-languages { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.rr-users { display: flex; flex-direction: column; gap: 6px; }
+.rr-user-row { display: flex; align-items: center; gap: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(255, 255, 255, 0.02); }
+.rr-user-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rr-user-name { font-size: 12.5px; font-weight: 600; }
+.rr-user-sub { font-size: 11px; color: var(--muted); }
 .rr-form-head { grid-column: 1 / -1; display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 2px; }
 .rr-form-head h3 { margin: 0; font-size: 14px; font-weight: 650; }
 .rr-form-head p { margin: 2px 0 0; font-size: 11.5px; color: var(--muted); }
@@ -3321,6 +3329,11 @@ body.is-embedded .login-wrap {
 .rr-form-actions { display: flex; gap: 8px; grid-column: 1 / -1; margin-top: 2px; }
 .rr-item.link { cursor: pointer; transition: transform 0.15s, border-color 0.15s; }
 .rr-item.link:hover { transform: translateY(-2px); border-color: rgba(255, 255, 255, 0.28); }
+.pick-item .rr-item-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; }
+.pick-item .rr-item-sub { font-size: 10.5px; }
+.pick-item .rr-item-actions { gap: 5px; margin-top: auto; }
+.pick-item .rr-item-actions .rr-badge { margin: 0; }
+.pick-item .ghost-btn { padding: 3px 8px; font-size: 11px; }
 .rr-detail-back { margin-bottom: 10px; }
 .rr-detail-hero {
   display: flex;
@@ -3338,6 +3351,17 @@ body.is-embedded .login-wrap {
 .rr-detail-tagline { margin: 8px 0 0; color: var(--muted); font-style: italic; }
 .rr-detail-overview { margin: 10px 0 0; max-width: 75ch; line-height: 1.55; font-size: 13px; }
 .rr-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.rr-detail-section { margin-top: 18px; }
+.rr-detail-facts { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
+.rr-cast { display: flex; flex-wrap: wrap; gap: 10px; }
+.rr-cast-card { width: 92px; text-align: center; font-size: 11px; }
+.rr-cast-card img, .rr-cast-photo { display: block; width: 64px; height: 64px; margin: 0 auto 5px; border-radius: 50%; object-fit: cover; background: rgba(255, 255, 255, 0.06); }
+.rr-cast-name { display: block; color: var(--text); }
+.rr-cast-role { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.2; }
+.rr-season-list { display: flex; flex-direction: column; gap: 6px; max-width: 640px; }
+.rr-season-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(15, 19, 26, 0.65); }
+.rr-season-num { font-weight: 600; min-width: 38px; }
+.rr-season-meta { flex: 1; color: var(--muted); font-size: 12px; }
 @media (max-width: 720px) {
   .rr-detail-hero { flex-direction: column; }
   .rr-detail-poster img, .rr-detail-poster .rr-poster { width: 110px; height: 165px; }

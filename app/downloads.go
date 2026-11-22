@@ -246,6 +246,35 @@ func (s *server) searchItemAsync(item CatalogItem) {
 	}()
 }
 
+// cancelDownloadsForItem removes active grabs that belong to a dropped request.
+func (s *server) cancelDownloadsForItem(ctx context.Context, itemID string) {
+	for _, dl := range s.downloads.List() {
+		if dl.ItemID != itemID || (dl.Status != "grabbed" && dl.Status != "downloading") {
+			continue
+		}
+		if dl.TorrentID > 0 {
+			_ = s.transmission.Remove(ctx, []int64{dl.TorrentID}, true)
+		}
+		s.downloads.Update(dl.Hash, func(d *Download) {
+			d.Status = "cancelled"
+			d.Error = "request removed"
+		})
+	}
+}
+
+// hasActiveRequest reports whether any user still holds an open request.
+func (s *server) hasActiveRequest(itemID string) bool {
+	for _, req := range s.requests.List() {
+		if req.Status != "pending" && req.Status != "approved" {
+			continue
+		}
+		if fmt.Sprintf("%s:%d", req.MediaType, req.TMDBID) == itemID {
+			return true
+		}
+	}
+	return false
+}
+
 // rrAutoSearch finds wanted releases and grabs the best one per item.
 func (s *server) rrAutoSearch(ctx context.Context) {
 	if s.cfg.RR.AutoSearch == false {

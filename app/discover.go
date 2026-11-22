@@ -9,26 +9,50 @@ import (
 	"time"
 )
 
+// CastMember is one billed actor in the detail panel.
+type CastMember struct {
+	Name      string `json:"name"`
+	Character string `json:"character,omitempty"`
+	Photo     string `json:"photo,omitempty"`
+}
+
+// SeasonInfo is one season row in the detail panel.
+type SeasonInfo struct {
+	Number    int    `json:"seasonNumber"`
+	Episodes  int    `json:"episodeCount"`
+	AirDate   string `json:"airDate,omitempty"`
+	Monitored bool   `json:"monitored"`
+}
+
 // TitleDetail is the Seerr-style metadata panel for one TMDB title.
 type TitleDetail struct {
-	MediaType string   `json:"mediaType"`
-	TMDBID    int64    `json:"tmdbId"`
-	Title     string   `json:"title"`
-	Year      int      `json:"year"`
-	Overview  string   `json:"overview,omitempty"`
-	Tagline   string   `json:"tagline,omitempty"`
-	Status    string   `json:"status,omitempty"`
-	Poster    string   `json:"poster,omitempty"`
-	Backdrop  string   `json:"backdrop,omitempty"`
-	Rating    float64  `json:"rating,omitempty"`
-	Votes     int      `json:"votes,omitempty"`
-	Runtime   int      `json:"runtime,omitempty"`
-	Genres    []string `json:"genres,omitempty"`
+	MediaType       string        `json:"mediaType"`
+	TMDBID          int64         `json:"tmdbId"`
+	IMDBID          string        `json:"imdbId,omitempty"`
+	Title           string        `json:"title"`
+	Year            int           `json:"year"`
+	Overview        string        `json:"overview,omitempty"`
+	Tagline         string        `json:"tagline,omitempty"`
+	Status          string        `json:"status,omitempty"`
+	Poster          string        `json:"poster,omitempty"`
+	Backdrop        string        `json:"backdrop,omitempty"`
+	Rating          float64       `json:"rating,omitempty"`
+	Votes           int           `json:"votes,omitempty"`
+	Runtime         int           `json:"runtime,omitempty"`
+	Genres          []string      `json:"genres,omitempty"`
+	Language        string        `json:"language,omitempty"`
+	Networks        []string      `json:"networks,omitempty"`
+	Studios         []string      `json:"studios,omitempty"`
+	SeasonCount     int           `json:"seasonCount,omitempty"`
+	EpisodeCount    int           `json:"episodeCount,omitempty"`
+	Cast            []CastMember  `json:"cast,omitempty"`
+	Seasons         []SeasonInfo  `json:"seasons,omitempty"`
+	Recommendations []TitleResult `json:"recommendations,omitempty"`
 }
 
 func (t *TMDBClient) TitleDetail(ctx context.Context, mediaType string, id int64) (TitleDetail, error) {
 	var doc tmdbDetails
-	if err := t.getJSON(ctx, fmt.Sprintf("/%s/%d?append_to_response=external_ids", mediaType, id), &doc); err != nil {
+	if err := t.getJSON(ctx, fmt.Sprintf("/%s/%d?append_to_response=external_ids,credits,recommendations", mediaType, id), &doc); err != nil {
 		return TitleDetail{}, err
 	}
 	title, date := doc.Title, doc.ReleaseDate
@@ -40,13 +64,50 @@ func (t *TMDBClient) TitleDetail(ctx context.Context, mediaType string, id int64
 		runtime = doc.EpisodeRuntime[0]
 	}
 	detail := TitleDetail{
-		MediaType: mediaType, TMDBID: id, Title: title, Year: tmdbYear(date),
-		Overview: doc.Overview, Tagline: doc.Tagline, Status: doc.Status,
-		Poster: PosterURL(doc.PosterPath, "w342"), Backdrop: PosterURL(doc.BackdropPath, "w1280"),
+		MediaType: mediaType, TMDBID: id, IMDBID: doc.ExternalIDs.IMDB,
+		Title: title, Year: tmdbYear(date), Overview: doc.Overview, Tagline: doc.Tagline,
+		Status: doc.Status, Poster: PosterURL(doc.PosterPath, "w342"), Backdrop: PosterURL(doc.BackdropPath, "w1280"),
 		Rating: doc.VoteAverage, Votes: doc.VoteCount, Runtime: runtime,
+		Language: doc.OriginalLanguage, SeasonCount: doc.NumberOfSeasons, EpisodeCount: doc.NumberOfEpisodes,
 	}
 	for _, genre := range doc.Genres {
 		detail.Genres = append(detail.Genres, genre.Name)
+	}
+	for _, network := range doc.Networks {
+		detail.Networks = append(detail.Networks, network.Name)
+	}
+	for _, studio := range doc.ProductionCompanies {
+		detail.Studios = append(detail.Studios, studio.Name)
+	}
+	for _, member := range doc.Credits.Cast {
+		if len(detail.Cast) >= 18 {
+			break
+		}
+		detail.Cast = append(detail.Cast, CastMember{
+			Name: member.Name, Character: member.Character,
+			Photo: PosterURL(member.ProfilePath, "w185"),
+		})
+	}
+	for _, season := range doc.Seasons {
+		if season.SeasonNumber == 0 {
+			continue
+		}
+		detail.Seasons = append(detail.Seasons, SeasonInfo{
+			Number: season.SeasonNumber, Episodes: season.EpisodeCount, AirDate: season.AirDate,
+		})
+	}
+	for _, rec := range doc.Recommendations.Results {
+		kind := rec.MediaType
+		if kind == "" {
+			kind = mediaType
+		}
+		if kind != "movie" && kind != "tv" {
+			continue
+		}
+		detail.Recommendations = append(detail.Recommendations, titleResult(rec, kind))
+		if len(detail.Recommendations) >= 12 {
+			break
+		}
 	}
 	return detail, nil
 }

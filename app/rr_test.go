@@ -54,6 +54,24 @@ func TestEvaluateReleaseHonorsLimits(t *testing.T) {
 	}
 }
 
+func TestEvaluateReleaseRejectsDisallowedLanguage(t *testing.T) {
+	item := CatalogItem{ID: "movie:1", MediaType: "movie", TMDBID: 1, Title: "Film", Year: 2020}
+	profile := profileFor("hd-720p")
+	lib := &librarySnapshot{movies: map[int64]bool{}, series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}}
+	rel := Release{
+		Title: "Film.2020.720p.RUS.WEB-DL.x264-GRP", Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		Size: 2 << 30, Seeders: 10, Quality: qualityFor(5), Parsed: parseReleaseName("Film.2020.720p.RUS.WEB-DL.x264-GRP"),
+	}
+	limits := rrLimits{MinSeeders: 1, Languages: map[string]bool{"en": true}}
+	if got := evaluateRelease(rel, item, profile, lib, limits); got.Rejected == "" {
+		t.Fatal("russian audio should be rejected when only English is allowed")
+	}
+	limits.Languages = map[string]bool{"en": true, "ru": true}
+	if got := evaluateRelease(rel, item, profile, lib, limits); got.Rejected != "" {
+		t.Fatalf("russian audio should pass when allowed: %s", got.Rejected)
+	}
+}
+
 func TestProfileAllows(t *testing.T) {
 	hd := profileFor("hd-1080p")
 	if !hd.allows(7) || hd.allows(31) {

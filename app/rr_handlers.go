@@ -421,6 +421,7 @@ func (s *server) handleRRGrab(w http.ResponseWriter, r *http.Request) {
 		Hash    string `json:"hash"`
 		Season  int    `json:"season"`
 		Episode int    `json:"episode"`
+		Force   bool   `json:"force"`
 	}
 	if !decodeJSON(w, r, 16<<10, &body) {
 		return
@@ -453,9 +454,12 @@ func (s *server) handleRRGrab(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that release is no longer offered by the indexers"})
 		return
 	}
-	if chosen.Rejected != "" {
+	if chosen.Rejected != "" && !body.Force {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": chosen.Rejected})
 		return
+	}
+	if chosen.Rejected != "" {
+		infoLog.Printf("forced grab over rejection: %s", chosen.Rejected)
 	}
 	dl, err := s.grabRelease(ctx, chosen, item, body.Season, body.Episode)
 	if err != nil {
@@ -529,8 +533,17 @@ func (s *server) handleRRRequests(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		policy, hasPolicy := s.userPolicies.Get(sess.JellyfinUserID)
+		if hasPolicy && !policy.AllowRequests {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "requests are disabled for your account"})
+			return
+		}
 		status := "pending"
-		if sess.IsAdmin || s.cfg.RR.AutoApprove {
+		autoApprove := s.cfg.RR.AutoApprove
+		if hasPolicy {
+			autoApprove = policy.AutoApprove
+		}
+		if sess.IsAdmin || autoApprove {
 			status = "approved"
 		}
 		req, err := s.requests.Add(MediaRequest{
@@ -595,6 +608,14 @@ func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
 			s.searchItemAsync(item)
 		}
 	}
+	if body.Status == "declined" {
+		itemID := fmt.Sprintf("%s:%d", existing.MediaType, existing.TMDBID)
+		if !s.hasActiveRequest(itemID) {
+			ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+			s.cancelDownloadsForItem(ctx, itemID)
+			cancel()
+		}
+	}
 	writeJSON(w, http.StatusOK, req)
 }
 
@@ -625,6 +646,12 @@ func (s *server) handleRRRequestRemove(w http.ResponseWriter, r *http.Request) {
 	if err := s.requests.Remove(body.ID); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
 		return
+	}
+	itemID := fmt.Sprintf("%s:%d", req.MediaType, req.TMDBID)
+	if !s.hasActiveRequest(itemID) {
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		s.cancelDownloadsForItem(ctx, itemID)
+		cancel()
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
@@ -737,6 +764,76 @@ func (s *server) handleRRIndexerRemove(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 
+func (s *server) handleRRUsers(w http.ResponseWriter, r *http.Request) {
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
+		defer cancel()
+		users, _ := s.jellyfin.Users(ctx)
+		policies := map[string]UserPolicy{}
+		for _, policy := range s.userPolicies.List() {
+			policies[policy.ID] = policy
+		}
+		counts := map[string]int{}
+		names := map[string]string{}
+		for _, req := range s.requests.List() {
+			counts[req.UserID]++
+			names[req.UserID] = req.UserName
+		}
+		seen := map[string]bool{}
+		out := make([]map[string]any, 0, len(users))
+		add := func(id, name string, admin bool) {
+			if id == "" || seen[id] {
+				return
+			}
+			seen[id] = true
+			policy, has := policies[id]
+			allow, auto := true, s.cfg.RR.AutoApprove
+			if has {
+				allow, auto = policy.AllowRequests, policy.AutoApprove
+			}
+			out = append(out, map[string]any{
+				"id": id, "name": name, "admin": admin,
+				"allowRequests": allow, "autoApprove": auto, "requests": counts[id],
+			})
+		}
+		for _, user := range users {
+			add(user.ID, user.Name, user.IsAdmin())
+		}
+		for id, name := range names {
+			add(id, name, false)
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"users": out})
+	case http.MethodPost:
+		var body struct {
+			ID            string `json:"id"`
+			Name          string `json:"name"`
+			AllowRequests bool   `json:"allowRequests"`
+			AutoApprove   bool   `json:"autoApprove"`
+		}
+		if !decodeJSON(w, r, 16<<10, &body) {
+			return
+		}
+		if body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id is required"})
+			return
+		}
+		if err := s.userPolicies.Upsert(UserPolicy{
+			ID: body.ID, Name: body.Name,
+			AllowRequests: body.AllowRequests, AutoApprove: body.AutoApprove,
+		}); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"status": "saved"})
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
 func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		if _, ok := s.requireSession(w, r); !ok {
@@ -746,6 +843,18 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 			"profile": s.cfg.RR.Profile, "maxResolution": s.cfg.RR.MaxResolution,
 			"movieMaxSizeGB": s.cfg.RR.MovieMaxSizeGB, "tvMaxSizeGB": s.cfg.RR.TVMaxSizeGB,
 			"minSeeders": s.cfg.RR.MinSeeders, "profiles": qualityProfiles,
+			"autoSearch": s.cfg.RR.AutoSearch, "autoApprove": s.cfg.RR.AutoApprove,
+			"searchIntervalMinutes": s.cfg.RR.SearchIntervalMinutes, "maxGrabs": s.cfg.RR.MaxGrabs,
+			"allowedLanguages": s.cfg.RR.AllowedLanguages, "allowMultiAudio": s.cfg.RR.AllowMultiAudio,
+			"languages": []map[string]string{
+				{"code": "en", "name": "English"}, {"code": "ru", "name": "Russian"},
+				{"code": "uk", "name": "Ukrainian"}, {"code": "fr", "name": "French"},
+				{"code": "de", "name": "German"}, {"code": "it", "name": "Italian"},
+				{"code": "es", "name": "Spanish"}, {"code": "pt", "name": "Portuguese"},
+				{"code": "hi", "name": "Hindi"}, {"code": "ja", "name": "Japanese"},
+				{"code": "ta", "name": "Tamil"}, {"code": "te", "name": "Telugu"},
+				{"code": "ko", "name": "Korean"}, {"code": "zh", "name": "Chinese"},
+			},
 		})
 		return
 	}
@@ -757,13 +866,19 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Profile        string  `json:"profile"`
-		MaxResolution  int     `json:"maxResolution"`
-		MovieMaxSizeGB float64 `json:"movieMaxSizeGB"`
-		TVMaxSizeGB    float64 `json:"tvMaxSizeGB"`
-		MinSeeders     int     `json:"minSeeders"`
+		Profile               string   `json:"profile"`
+		MaxResolution         int      `json:"maxResolution"`
+		MovieMaxSizeGB        float64  `json:"movieMaxSizeGB"`
+		TVMaxSizeGB           float64  `json:"tvMaxSizeGB"`
+		MinSeeders            int      `json:"minSeeders"`
+		AutoSearch            bool     `json:"autoSearch"`
+		AutoApprove           bool     `json:"autoApprove"`
+		SearchIntervalMinutes int      `json:"searchIntervalMinutes"`
+		MaxGrabs              int      `json:"maxGrabs"`
+		AllowedLanguages      []string `json:"allowedLanguages"`
+		AllowMultiAudio       bool     `json:"allowMultiAudio"`
 	}
-	if !decodeJSON(w, r, 16<<10, &body) {
+	if !decodeJSON(w, r, 32<<10, &body) {
 		return
 	}
 	validProfile := false
@@ -787,11 +902,36 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limits cannot be negative"})
 		return
 	}
+	if body.SearchIntervalMinutes <= 0 || body.MaxGrabs <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "search interval and max grabs must be positive"})
+		return
+	}
+	allowed := map[string]bool{"any": true, "en": true, "ru": true, "uk": true, "fr": true, "de": true, "it": true, "es": true, "pt": true, "hi": true, "ta": true, "te": true, "ja": true, "ko": true, "zh": true}
+	var languages []string
+	seen := map[string]bool{}
+	for _, code := range body.AllowedLanguages {
+		code = strings.ToLower(strings.TrimSpace(code))
+		if code == "" || seen[code] {
+			continue
+		}
+		if !allowed[code] {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown language " + code})
+			return
+		}
+		seen[code] = true
+		languages = append(languages, code)
+	}
 	s.cfg.RR.Profile = body.Profile
 	s.cfg.RR.MaxResolution = body.MaxResolution
 	s.cfg.RR.MovieMaxSizeGB = body.MovieMaxSizeGB
 	s.cfg.RR.TVMaxSizeGB = body.TVMaxSizeGB
 	s.cfg.RR.MinSeeders = body.MinSeeders
+	s.cfg.RR.AutoSearch = body.AutoSearch
+	s.cfg.RR.AutoApprove = body.AutoApprove
+	s.cfg.RR.SearchIntervalMinutes = body.SearchIntervalMinutes
+	s.cfg.RR.MaxGrabs = body.MaxGrabs
+	s.cfg.RR.AllowedLanguages = languages
+	s.cfg.RR.AllowMultiAudio = body.AllowMultiAudio
 	if s.configFile != "" {
 		if err := saveJSON(s.configFile, s.cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

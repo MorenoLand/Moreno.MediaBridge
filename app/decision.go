@@ -11,12 +11,21 @@ type rrLimits struct {
 	MovieMaxBytes int64
 	TVMaxBytes    int64
 	MinSeeders    int
+	Languages     map[string]bool
+	AllowMulti    bool
 }
 
 func (s *server) rrLimits() rrLimits {
 	limits := rrLimits{
 		MaxResolution: s.cfg.RR.MaxResolution,
 		MinSeeders:    s.cfg.RR.MinSeeders,
+		AllowMulti:    s.cfg.RR.AllowMultiAudio,
+		Languages:     map[string]bool{},
+	}
+	for _, code := range s.cfg.RR.AllowedLanguages {
+		if code = strings.ToLower(strings.TrimSpace(code)); code != "" {
+			limits.Languages[code] = true
+		}
 	}
 	if limits.MinSeeders <= 0 {
 		limits.MinSeeders = 1
@@ -48,6 +57,19 @@ func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib 
 	}
 	if limits.MaxResolution > 0 && rel.Quality.Resolution > limits.MaxResolution {
 		return reject(fmt.Sprintf("%dp is above the %dp cap", rel.Quality.Resolution, limits.MaxResolution))
+	}
+	if len(limits.Languages) > 0 && !limits.Languages["any"] {
+		for _, code := range releaseLanguages(rel.Title) {
+			if code == "multi" {
+				if !limits.AllowMulti {
+					return reject("multi-audio release")
+				}
+				continue
+			}
+			if !limits.Languages[code] {
+				return reject(fmt.Sprintf("%s audio is not allowed", code))
+			}
+		}
 	}
 	if rel.Size > 0 && rel.Size < 50<<20 {
 		return reject("smaller than 50 MB")

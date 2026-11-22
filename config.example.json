@@ -53,7 +53,9 @@
                "maxResolution":  0,
                "movieMaxSizeGB":  0,
                "tvMaxSizeGB":  0,
-               "minSeeders":  1
+               "minSeeders":  1,
+               "allowedLanguages":  ["en"],
+               "allowMultiAudio":  false
            },
     "solver":  {
                    "enabled":  false,
