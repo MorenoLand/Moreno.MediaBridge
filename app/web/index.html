@@ -119,6 +119,7 @@
     <button type="button" data-action="arr-regrab" id="arr-regrab" title="Ask Radarr and Sonarr to search again for downloads whose file is missing" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-4.3-4.3"></path><circle cx="11" cy="11" r="7"></circle></svg></span><span>Re-grab</span></button>
     <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
     <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
+<button type="button" id="findrr-open" title="Search Torrentio" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span><span>Findrr</span></button>
     <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
     <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
   </div>
@@ -315,6 +316,24 @@
       <button type="button" id="identify-clear" class="ghost-btn danger" hidden>Clear</button>
       <button type="button" id="identify-cancel" class="ghost-btn">Close</button>
     </div>
+  </div>
+</div>
+
+<div id="findrr-modal" class="modal" hidden>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-label="Findrr">
+    <div class="modal-head">
+      <h2>Findrr</h2>
+      <button type="button" id="findrr-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <form id="findrr-form" class="add-form">
+      <label for="findrr-query">Search Torrentio</label>
+      <div class="add-url-row">
+        <input id="findrr-query" type="text" spellcheck="false" placeholder="Movie or show title" aria-label="Search Torrentio">
+        <button type="submit" class="primary-btn" id="findrr-submit">Search</button>
+      </div>
+    </form>
+    <p id="findrr-msg" class="sort-msg"></p>
+    <div id="findrr-results" class="remote-browse"></div>
   </div>
 </div>
 

@@ -168,7 +168,7 @@ func TestRemoteStartSkipsExistingCompleteFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := NewRemoteManager("")
-	jobs := m.StartBatch(RemoteAccount{ID: "a"}, []remoteItem{item}, root, "Movie", "m1")
+	jobs := m.StartBatch(RemoteAccount{ID: "a"}, []remoteItem{item}, root, "Movie", "m1", false)
 	if len(jobs) != 1 || jobs[0].Status != "done" || jobs[0].Dest != dest {
 		t.Fatalf("jobs = %+v, want the existing file marked done", jobs)
 	}

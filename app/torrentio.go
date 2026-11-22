@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,13 +18,13 @@ import (
 
 // torrentioItem is one release ready for a Torznab item.
 type torrentioItem struct {
-	Title    string
-	Hash     string
-	FileIdx  int
-	Size     int64
-	Seeders  int
-	Category int
-	Magnet   string
+	Title    string `json:"title"`
+	Hash     string `json:"hash"`
+	FileIdx  int    `json:"fileIdx"`
+	Size     int64  `json:"size"`
+	Seeders  int    `json:"seeders"`
+	Category int    `json:"category"`
+	Magnet   string `json:"magnet"`
 }
 
 type torrentioReplyStream struct {
@@ -368,6 +369,57 @@ func torrentioCaps() string {
 		"    <category id=\"8000\" name=\"Other\"/>\n" +
 		"  </categories>\n" +
 		"</caps>\n"
+}
+
+func (s *server) handleFindrr(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	sess, ok := s.currentSession(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
+		return
+	}
+	if !sess.IsAdmin {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "searching requires a Jellyfin administrator"})
+		return
+	}
+	if !s.cfg.Torrentio.Enabled {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Torrentio is not enabled"})
+		return
+	}
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if query == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type a title to search"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	defer cancel()
+
+	var items []torrentioItem
+	seen := map[string]bool{}
+	add := func(found []torrentioItem) {
+		for _, item := range found {
+			key := item.Hash + ":" + strconv.Itoa(item.FileIdx)
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			items = append(items, item)
+		}
+	}
+	if imdb := torrentioResolveImdb(ctx, s.cfg.Torrentio, query, "movie", ""); imdb != "" {
+		add(torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "movie", "", ""), "movie"))
+	}
+	if imdb := torrentioResolveImdb(ctx, s.cfg.Torrentio, query, "series", ""); imdb != "" {
+		add(torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", "1", "1"), "series"))
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].Seeders > items[j].Seeders })
+	if len(items) > 50 {
+		items = items[:50]
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func torrentioWriteXML(w http.ResponseWriter, body string) {

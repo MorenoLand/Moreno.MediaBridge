@@ -227,6 +227,7 @@ type remoteItem struct {
 	SeriesName        string              `json:"SeriesName"`
 	Overview          string              `json:"Overview"`
 	ImageTags         map[string]string   `json:"ImageTags"`
+	ProviderIds       map[string]string   `json:"ProviderIds"`
 	MediaSources      []remoteMediaSource `json:"MediaSources"`
 }
 
@@ -237,17 +238,20 @@ type remoteItemsReply struct {
 // RemoteItemView is the browser-facing shape. Jellyfin uses PascalCase; the
 // dashboard speaks lower camel case like the rest of its API.
 type RemoteItemView struct {
-	ID                string `json:"id"`
-	Name              string `json:"name"`
-	Type              string `json:"type"`
-	CollectionType    string `json:"collectionType,omitempty"`
-	ProductionYear    int    `json:"productionYear,omitempty"`
-	IndexNumber       int    `json:"indexNumber,omitempty"`
-	ParentIndexNumber int    `json:"parentIndexNumber,omitempty"`
-	SeriesID          string `json:"seriesId,omitempty"`
-	SeriesName        string `json:"seriesName,omitempty"`
-	Image             bool   `json:"image,omitempty"`
-	Size              int64  `json:"size,omitempty"`
+	ID                string            `json:"id"`
+	Name              string            `json:"name"`
+	Type              string            `json:"type"`
+	CollectionType    string            `json:"collectionType,omitempty"`
+	ProductionYear    int               `json:"productionYear,omitempty"`
+	IndexNumber       int               `json:"indexNumber,omitempty"`
+	ParentIndexNumber int               `json:"parentIndexNumber,omitempty"`
+	SeriesID          string            `json:"seriesId,omitempty"`
+	SeriesName        string            `json:"seriesName,omitempty"`
+	Image             bool              `json:"image,omitempty"`
+	Size              int64             `json:"size,omitempty"`
+	ProviderIds       map[string]string `json:"providerIds,omitempty"`
+	Local             bool              `json:"local,omitempty"`
+	LocalSize         int64             `json:"localSize,omitempty"`
 }
 
 func remoteItemSize(i remoteItem) int64 {
@@ -263,7 +267,7 @@ func (i remoteItem) View() RemoteItemView {
 		ID: i.ID, Name: i.Name, Type: i.Type, CollectionType: i.CollectionType,
 		ProductionYear: i.ProductionYear, IndexNumber: i.IndexNumber,
 		ParentIndexNumber: i.ParentIndexNumber, SeriesID: i.SeriesID, SeriesName: i.SeriesName,
-		Image: i.ImageTags["Primary"] != "", Size: remoteItemSize(i),
+		Image: i.ImageTags["Primary"] != "", Size: remoteItemSize(i), ProviderIds: i.ProviderIds,
 	}
 }
 
@@ -352,7 +356,7 @@ func remoteItems(ctx context.Context, acc RemoteAccount, parent string) ([]Remot
 	q.Set("ParentId", parent)
 	q.Set("Recursive", "true")
 	q.Set("IncludeItemTypes", "Series,Movie")
-	q.Set("Fields", "ProductionYear,Overview,MediaSources,ImageTags")
+	q.Set("Fields", "ProductionYear,Overview,MediaSources,ImageTags,ProviderIds")
 	q.Set("SortBy", "SortName")
 	q.Set("Limit", "500")
 	var out remoteItemsReply
@@ -401,7 +405,7 @@ func remoteEpisodes(ctx context.Context, acc RemoteAccount, seriesID, seasonID s
 }
 
 func remoteItemByID(ctx context.Context, acc RemoteAccount, id string) (remoteItem, error) {
-	q := url.Values{"Fields": {"MediaSources,Overview,ProductionYear,ImageTags"}}
+	q := url.Values{"Fields": {"MediaSources,Overview,ProductionYear,ImageTags,ProviderIds"}}
 	var item remoteItem
 	if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items/"+url.PathEscape(id), q, &item); err != nil {
 		return item, err
@@ -500,6 +504,7 @@ type RemoteJob struct {
 	Status      string    `json:"status"`
 	Error       string    `json:"error,omitempty"`
 	Imported    bool      `json:"imported"`
+	Replace     bool      `json:"replace,omitempty"`
 	ImportedAt  time.Time `json:"importedAt,omitempty"`
 	ImportError string    `json:"importError,omitempty"`
 	CreatedAt   time.Time `json:"createdAt"`
@@ -873,14 +878,14 @@ func (m *RemoteManager) CancelBatch(batchID string) {
 }
 
 func (m *RemoteManager) Start(acc RemoteAccount, item remoteItem, root string) RemoteJob {
-	jobs := m.StartBatch(acc, []remoteItem{item}, root, item.Name, item.ID)
+	jobs := m.StartBatch(acc, []remoteItem{item}, root, item.Name, item.ID, false)
 	if len(jobs) == 0 {
 		return RemoteJob{}
 	}
 	return jobs[0]
 }
 
-func (m *RemoteManager) StartBatch(acc RemoteAccount, items []remoteItem, root, title, imageItem string) []RemoteJob {
+func (m *RemoteManager) StartBatch(acc RemoteAccount, items []remoteItem, root, title, imageItem string, replace bool) []RemoteJob {
 	batchID := remoteID()
 	if strings.TrimSpace(title) == "" {
 		if len(items) > 0 {
@@ -905,6 +910,7 @@ func (m *RemoteManager) StartBatch(acc RemoteAccount, items []remoteItem, root, 
 			Dest:       dest,
 			ScanPath:   scan,
 			Status:     "queued",
+			Replace:    replace,
 			CreatedAt:  time.Now(),
 		}
 		if item.Type == "Episode" {
@@ -1154,6 +1160,7 @@ type RemoteBatch struct {
 	Paused    int       `json:"paused,omitempty"`
 	Status    string    `json:"status"`
 	Seasons   string    `json:"seasons,omitempty"`
+	Replace   bool      `json:"replace,omitempty"`
 	MediaType string    `json:"mediaType,omitempty"`
 	Poster    string    `json:"poster,omitempty"`
 	Backdrop  string    `json:"backdrop,omitempty"`
@@ -1247,6 +1254,9 @@ func (m *RemoteManager) Batches() []RemoteBatch {
 		}
 		if job.Imported {
 			b.Imported++
+		}
+		if job.Replace {
+			b.Replace = true
 		}
 	}
 	// A fully imported batch is finished. A sorted torrent leaves the list, so

@@ -273,6 +273,7 @@ func Run() {
 	mux.HandleFunc("/api/health", srv.handleHealth)
 	if srv.cfg.Torrentio.Enabled {
 		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)
+		mux.HandleFunc("/api/findrr", srv.handleFindrr)
 	}
 
 	httpServer := &http.Server{
@@ -510,9 +511,9 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The Jellyfin access token is intentionally discarded; it is only needed
-	// to prove the credentials were valid.
-	_, user, err := s.jellyfin.Authenticate(ctx, req.Username, req.Password)
+	// Keep the Jellyfin token in memory so remote browsing can check our own
+	// library without asking for credentials again. It is never persisted.
+	token, user, err := s.jellyfin.Authenticate(ctx, req.Username, req.Password)
 	if err != nil {
 		log.Printf("login failed for %q: %v", req.Username, err)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
@@ -521,6 +522,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	persistent := req.Remember && s.cfg.RememberMeDays > 0
 	id, _ := s.sessions.CreateWithMethod(user.Name, user.ID, user.IsAdmin(), s.sessionLifetime(req.Remember), persistent, "jelly")
+	s.sessions.SetJellyfinToken(id, token)
 	setSessionCookie(w, id, s.secureCookie, s.sessionLifetime(req.Remember))
 
 	infoLog.Printf("login ok: %s (admin=%v)", user.Name, user.IsAdmin())
@@ -755,6 +757,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 		"refreshedAt":       time.Now().UTC().Format(time.RFC3339),
 		"session":           session,
 		"remoteBatches":     remoteBatches,
+		"findrr":            s.cfg.Torrentio.Enabled,
 		"transmissionDown":  txErr != nil,
 		"transmissionError": "",
 	}

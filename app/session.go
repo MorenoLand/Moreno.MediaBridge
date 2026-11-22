@@ -24,6 +24,9 @@ type Session struct {
 	Persistent bool
 	// Method records how the session was established: "jelly" or "trans".
 	Method string
+	// JellyfinToken is kept in memory only for library lookups; it is never
+	// written to sessions.json.
+	JellyfinToken string `json:"-"`
 }
 
 // SessionStore is a session table backed by memory, with remember-me sessions
@@ -83,6 +86,18 @@ func (s *SessionStore) CreateWithMethod(username, jellyfinUserID string, isAdmin
 	}
 
 	return id, sess
+}
+
+// SetJellyfinToken attaches the Jellyfin access token to a session. It is
+// memory-only and disappears on restart, like the credential it came from.
+func (s *SessionStore) SetJellyfinToken(id, token string) {
+	key := hashID(id)
+	s.mu.Lock()
+	if sess, ok := s.m[key]; ok {
+		sess.JellyfinToken = token
+		s.m[key] = sess
+	}
+	s.mu.Unlock()
 }
 
 // Get returns the session for a raw cookie ID if it exists and has not

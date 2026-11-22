@@ -65,6 +65,14 @@ const el = {
   clipboardEnable: $("clipboard-enable"),
   clipboardDismiss: $("clipboard-dismiss"),
   remoteOpen: $("remote-open"),
+  findrrOpen: $("findrr-open"),
+  findrrModal: $("findrr-modal"),
+  findrrClose: $("findrr-close"),
+  findrrForm: $("findrr-form"),
+  findrrQuery: $("findrr-query"),
+  findrrMsg: $("findrr-msg"),
+  findrrResults: $("findrr-results"),
+  findrrSubmit: $("findrr-submit"),
   remoteModal: $("remote-modal"),
   remoteClose: $("remote-close"),
   remoteCancel: $("remote-cancel"),
@@ -1222,6 +1230,7 @@ function render(data) {
     // Adding a download starts a transfer, so it is admin-only too.
     if (el.addOpen) el.addOpen.hidden = !isAdmin;
   if (el.remoteOpen) el.remoteOpen.hidden = !isAdmin;
+  if (el.findrrOpen) el.findrrOpen.hidden = !isAdmin || !data.findrr;
     if (el.arrRegrab) {
       const missing = arrs
         ? (arrs.radarr?.unimported || 0) + (arrs.sonarr?.unimported || 0)
@@ -4791,13 +4800,13 @@ async function loadRemoteSeasons(series) {
   renderRemoteBrowse();
 }
 
-async function queueRemoteIds(ids, label, batchTitle, imageItem) {
+async function queueRemoteIds(ids, label, batchTitle, imageItem, replace) {
   if (!remoteState || !ids.length) return;
   remoteMsg(label);
   try {
     const res = await api("api/remote/jobs", {
       method: "POST",
-      body: JSON.stringify({ accountId: remoteState.accountId, root: remoteState.root, batchTitle, imageItem, itemIds: ids }),
+      body: JSON.stringify({ accountId: remoteState.accountId, root: remoteState.root, batchTitle, imageItem, itemIds: ids, replace: !!replace }),
     });
     const errors = res.errors || [];
     remoteMsg(`${(res.jobs || []).length} queued${errors.length ? `, ${errors.length} failed: ${errors[0]}` : ""}`, errors.length > 0);
@@ -4808,7 +4817,7 @@ async function queueRemoteIds(ids, label, batchTitle, imageItem) {
   }
 }
 
-async function queueSeason(series, season) {
+async function queueSeason(series, season, replace) {
   remoteMsg("Reading episodes…");
   try {
     const data = await api(`api/remote/episodes?account=${encodeURIComponent(remoteState.accountId)}&series=${encodeURIComponent(series.id)}&season=${encodeURIComponent(season.id)}`);
@@ -4818,14 +4827,14 @@ async function queueSeason(series, season) {
       return;
     }
     const title = `${series.name} — ${season.name || "Season " + season.indexNumber}`;
-    await queueRemoteIds(ids, `Queuing ${ids.length} episodes…`, title, series.id);
+    await queueRemoteIds(ids, `Queuing ${ids.length} episodes…`, title, series.id, replace);
   } catch (err) {
     remoteMsg(String(err.message || err), true);
   }
 }
 
-async function queueMovie(item) {
-  await queueRemoteIds([item.id], "Queuing " + item.name + "…", item.name, item.id);
+async function queueMovie(item, replace) {
+  await queueRemoteIds([item.id], "Queuing " + item.name + "…", item.name, item.id, replace);
 }
 
 async function loadRemoteJobs() {
@@ -4834,6 +4843,16 @@ async function loadRemoteJobs() {
     const data = await api("api/remote/jobs");
     renderRemoteJobs(data.jobs || []);
   } catch {}
+}
+
+function remoteSub(parts, localText) {
+  const p = remoteNode("p", "remote-sub", "");
+  p.appendChild(document.createTextNode(parts.filter(Boolean).join(" · ")));
+  if (localText) {
+    p.appendChild(document.createTextNode(" · "));
+    p.appendChild(remoteNode("span", "remote-local", localText));
+  }
+  return p;
 }
 
 function renderRemoteBrowse() {
@@ -4886,11 +4905,13 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
       const size = season.size ? bytes(season.size) : "";
       const seasonBits = [season.indexNumber ? `Season ${season.indexNumber}` : "Season", remoteState.series.name, size].filter(Boolean);
-      meta.appendChild(remoteNode("p", "remote-sub", seasonBits.join(" · ")));
+      const localText = season.local ? `In library ${bytes(season.localSize)}` : "";
+      meta.appendChild(remoteSub(seasonBits, localText));
       row.appendChild(meta);
-      const btn = remoteNode("button", "primary-btn remote-action", "Download season");
+      const replace = season.local && season.size > (season.localSize || 0);
+      const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace season" : "Download season");
       btn.type = "button";
-      btn.addEventListener("click", () => void queueSeason(remoteState.series, season));
+      btn.addEventListener("click", () => void queueSeason(remoteState.series, season, replace));
       row.appendChild(btn);
       b.appendChild(row);
     }
@@ -4911,7 +4932,8 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
       const type = item.type === "Series" ? "Series" : "Movie";
       const size = item.size ? bytes(item.size) : "";
-      meta.appendChild(remoteNode("p", "remote-sub", [type, size].filter(Boolean).join(" · ")));
+      const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
+      meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
       if (item.type === "Series") {
         const all = remoteNode("button", "ghost-btn remote-action", "All seasons");
@@ -4919,11 +4941,12 @@ function renderRemoteBrowse() {
         all.addEventListener("click", () => void queueAllSeasons(item));
         row.appendChild(all);
       }
-      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : "Download");
+      const replace = item.type !== "Series" && item.local && item.size > (item.localSize || 0);
+      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : replace ? "Replace" : "Download");
       btn.type = "button";
       btn.addEventListener("click", () => {
         if (item.type === "Series") void loadRemoteSeasons(item);
-        else void queueMovie(item);
+        else void queueMovie(item, replace);
       });
       row.appendChild(btn);
       b.appendChild(row);
@@ -5046,6 +5069,101 @@ function renderRemoteJobs(jobs) {
     if (actions.children.length) row.appendChild(actions);
     box.appendChild(row);
   }
+}
+
+function openFindrr() {
+  if (!el.findrrModal) return;
+  el.findrrModal.hidden = false;
+  el.findrrMsg.textContent = "";
+  el.findrrMsg.className = "sort-msg";
+  el.findrrResults.replaceChildren();
+  el.findrrQuery.focus();
+  el.findrrQuery.select();
+}
+
+function closeFindrr() {
+  el.findrrModal.hidden = true;
+  el.findrrResults.replaceChildren();
+  el.findrrMsg.textContent = "";
+}
+
+function renderFindrr(items) {
+  el.findrrResults.replaceChildren();
+  if (!items.length) {
+    el.findrrMsg.textContent = "No releases found.";
+    el.findrrMsg.className = "sort-msg error";
+    return;
+  }
+  el.findrrMsg.textContent = `${items.length} release${items.length === 1 ? "" : "s"}`;
+  el.findrrMsg.className = "sort-msg";
+  for (const item of items) {
+    const row = remoteNode("div", "remote-row");
+    const meta = remoteNode("div", "remote-meta");
+    meta.appendChild(remoteNode("p", "remote-name", item.title));
+    meta.appendChild(remoteNode("p", "remote-sub", `${bytes(item.size)} · ${item.seeders} seeder${item.seeders === 1 ? "" : "s"}`));
+    row.appendChild(meta);
+    const btn = remoteNode("button", "primary-btn remote-action", "Download");
+    btn.type = "button";
+    btn.addEventListener("click", () => void downloadFindrr(item, btn));
+    row.appendChild(btn);
+    el.findrrResults.appendChild(row);
+  }
+}
+
+async function runFindrr() {
+  const q = el.findrrQuery.value.trim();
+  if (!q) {
+    el.findrrMsg.textContent = "Type a title to search.";
+    el.findrrMsg.className = "sort-msg error";
+    return;
+  }
+  el.findrrSubmit.disabled = true;
+  el.findrrSubmit.textContent = "Searching…";
+  el.findrrMsg.textContent = "Searching Torrentio…";
+  el.findrrMsg.className = "sort-msg";
+  try {
+    const data = await api("api/findrr?q=" + encodeURIComponent(q));
+    renderFindrr(data.items || []);
+  } catch (err) {
+    el.findrrMsg.textContent = String(err.message || err);
+    el.findrrMsg.className = "sort-msg error";
+  } finally {
+    el.findrrSubmit.disabled = false;
+    el.findrrSubmit.textContent = "Search";
+  }
+}
+
+async function downloadFindrr(item, btn) {
+  const body = new FormData();
+  body.append("url", item.magnet);
+  body.append("paused", "false");
+  btn.disabled = true;
+  btn.textContent = "Adding…";
+  try {
+    await api("api/torrent/add", { method: "POST", body });
+    closeFindrr();
+    showBanner(`Added ${item.title}.`, true);
+    void tick();
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = "Download";
+    showBanner(String(err.message || err));
+  }
+}
+
+if (el.findrrOpen) {
+  el.findrrOpen.addEventListener("click", openFindrr);
+  el.findrrClose.addEventListener("click", closeFindrr);
+  el.findrrModal.addEventListener("click", (ev) => {
+    if (ev.target === el.findrrModal) closeFindrr();
+  });
+  el.findrrForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void runFindrr();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.findrrModal.hidden) closeFindrr();
+  });
 }
 
 if (el.remoteOpen) {
@@ -5453,7 +5571,7 @@ async function openRemoteSort(b) {
     subSel: new Set(),
     remove: false,
     deleteData: false,
-    override: false,
+    override: !!b.replace,
     copy: false,
     done: false,
   };
