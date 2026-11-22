@@ -413,26 +413,35 @@
   </div>
 </div>
 
-<div id="rr-modal" class="modal" hidden>
-  <div class="modal-card rr-card" role="dialog" aria-modal="true" aria-label="Library">
-    <div class="modal-head">
-      <div>
-        <h2>Library</h2>
-        <p class="findrr-sub">Catalog, wanted, requests, and indexers</p>
-      </div>
-      <button type="button" id="rr-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+<section id="rr-view" class="view" hidden>
+  <aside class="rr-side">
+    <div class="rr-brand">
+      <span class="rr-kicker">Media</span>
+      <h2>Library</h2>
     </div>
-    <div id="rr-tabs" class="rr-tabs" role="tablist">
+    <nav id="rr-tabs" class="rr-nav" role="tablist">
       <button type="button" data-rrtab="library" class="on">Library</button>
       <button type="button" data-rrtab="wanted">Wanted</button>
       <button type="button" data-rrtab="requests">Requests</button>
       <button type="button" data-rrtab="downloads">Downloads</button>
       <button type="button" data-rrtab="indexers">Indexers</button>
+    </nav>
+    <div class="rr-side-foot">
+      <button type="button" id="rr-back" class="ghost-btn">Back to transfers</button>
     </div>
+  </aside>
+  <div class="rr-main">
+    <header class="rr-head">
+      <div>
+        <h2 id="rr-title">Library</h2>
+        <p id="rr-sub">Browse and manage monitored titles</p>
+      </div>
+      <span id="rr-count" class="rr-count"></span>
+    </header>
     <p id="rr-msg" class="findrr-msg" hidden></p>
     <div id="rr-body" class="rr-body"></div>
   </div>
-</div>
+</section>
 
 <script src="app.js?v={{ASSET_V}}"></script>
 <script type="module" src="box.js?v={{ASSET_V}}"></script>

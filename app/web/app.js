@@ -1204,6 +1204,8 @@ function selectedRows() {
 function show(view) {
   el.loginView.hidden = view !== "login";
   el.dashView.hidden = view !== "dash";
+  const rr = document.getElementById("rr-view");
+  if (rr) rr.hidden = view !== "rr";
   if (view === "dash") void initClipboardPrompt();
 }
 
@@ -7173,9 +7175,16 @@ function moveAuthInk() {
 
 // ---- native library --------------------------------------------------------
 const mbLib = { tab: "library", catalog: [], lookup: [], requests: [] };
-const mbModal = document.getElementById("rr-modal");
+const mbView = document.getElementById("rr-view");
 const mbBody = document.getElementById("rr-body");
 const mbMsg = document.getElementById("rr-msg");
+const mbTitles = {
+  library: ["Library", "Search TMDB or browse the monitored catalog"],
+  wanted: ["Wanted", "Monitored titles still missing from Jellyfin"],
+  requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
+  downloads: ["Downloads", "Grabs started by MediaBridge and their import state"],
+  indexers: ["Indexers", "Sources used for every release search"],
+};
 
 function mbEscape(value) {
   return escapeHTML(String(value == null ? "" : value));
@@ -7204,21 +7213,33 @@ function mbSeasons(type) {
 }
 
 async function mbOpen(tab) {
-  if (!mbModal) return;
-  mbModal.hidden = false;
+  if (!mbView) return;
   if (tab) mbLib.tab = tab;
+  show("rr");
   mbRenderTabs();
   await mbLoad();
 }
 
 function mbClose() {
-  if (mbModal) mbModal.hidden = true;
+  show("dash");
+  if (typeof lastData !== "undefined" && lastData) renderCached();
+}
+
+function mbSetCount(text) {
+  const node = document.getElementById("rr-count");
+  if (node) node.textContent = text || "";
 }
 
 function mbRenderTabs() {
   document.querySelectorAll("#rr-tabs [data-rrtab]").forEach((btn) => {
     btn.classList.toggle("on", btn.dataset.rrtab === mbLib.tab);
   });
+  const [title, sub] = mbTitles[mbLib.tab] || mbTitles.library;
+  const titleNode = document.getElementById("rr-title");
+  const subNode = document.getElementById("rr-sub");
+  if (titleNode) titleNode.textContent = title;
+  if (subNode) subNode.textContent = sub;
+  mbSetCount("");
 }
 
 async function mbLoad() {
@@ -7286,6 +7307,7 @@ function mbLookupCards(items) {
 async function mbRenderLibrary() {
   const data = await api("api/rr/catalog");
   mbLib.catalog = data.items || [];
+  mbSetCount(`${mbLib.catalog.length} title${mbLib.catalog.length === 1 ? "" : "s"}`);
   mbBody.innerHTML = `
     <div class="rr-search">
       <input id="rr-query" type="search" placeholder="Search TMDB for a movie or show" spellcheck="false" autocomplete="off">
@@ -7321,6 +7343,7 @@ async function mbLookup(query) {
 async function mbRenderWanted() {
   const data = await api("api/rr/wanted");
   const items = data.items || [];
+  mbSetCount(`${items.length} missing`);
   if (!items.length) { mbBody.innerHTML = `<p class="rr-empty">Nothing missing.</p>`; return; }
   mbBody.innerHTML = items
     .map((item) => {
@@ -7365,12 +7388,14 @@ function mbRequestRows(items) {
 async function mbRenderRequests() {
   const data = await api("api/rr/requests");
   mbLib.requests = data.items || [];
+  mbSetCount(`${mbLib.requests.length} request${mbLib.requests.length === 1 ? "" : "s"}`);
   mbBody.innerHTML = `<p class="findrr-sub" style="margin:0 0 10px">${mbLib.requests.length} request(s)</p>` + mbRequestRows(mbLib.requests);
 }
 
 async function mbRenderDownloads() {
   const data = await api("api/rr/downloads");
   const items = data.items || [];
+  mbSetCount(`${items.length} grab${items.length === 1 ? "" : "s"}`);
   if (!items.length) { mbBody.innerHTML = `<p class="rr-empty">No native grabs yet.</p>`; return; }
   mbBody.innerHTML = items
     .map((dl) => `<div class="rr-row">
@@ -7385,6 +7410,7 @@ async function mbRenderDownloads() {
 async function mbRenderIndexers() {
   const data = await api("api/rr/indexers");
   const list = data.indexers || [];
+  mbSetCount(`${list.filter((ix) => ix.enabled).length} active`);
   const rows = list
     .map((ix) => `<div class="rr-row">
       <div class="rr-row-main">
@@ -7456,8 +7482,7 @@ async function mbRequest(mediaType, tmdbId) {
 
 if (mbBody) {
   document.getElementById("rr-open")?.addEventListener("click", () => mbOpen("library"));
-  document.getElementById("rr-close")?.addEventListener("click", mbClose);
-  mbModal?.addEventListener("click", (ev) => { if (ev.target === mbModal) mbClose(); });
+  document.getElementById("rr-back")?.addEventListener("click", mbClose);
   document.getElementById("rr-tabs")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-rrtab]");
     if (!btn) return;
@@ -7491,6 +7516,6 @@ if (mbBody) {
     } catch (err) { mbSay(err.message, true); }
   });
   document.addEventListener("keydown", (ev) => {
-    if (ev.key === "Escape" && mbModal && !mbModal.hidden) mbClose();
+    if (ev.key === "Escape" && mbView && !mbView.hidden) mbClose();
   });
 }
