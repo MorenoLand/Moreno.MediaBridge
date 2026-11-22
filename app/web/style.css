@@ -207,34 +207,7 @@ body:has(#dash-view:not([hidden])) { padding: 0; }
   overflow: hidden;
   background: rgba(8, 11, 16, 0.5);
 }
-#dash-view.library-mode #rr-open { display: none; }
-#dash-view.library-mode #settings-open { margin-left: auto; }
-.rr-switch {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-}
-.rr-switch button {
-  padding: 5px 12px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font-size: 12.5px;
-  cursor: pointer;
-}
-.rr-switch button:hover { color: var(--text); }
-.rr-switch button.on { background: rgba(255, 255, 255, 0.13); color: var(--text); }
-#dash-view.library-mode .toolbar > button[data-action],
-#dash-view.library-mode #view-toggle,
-#dash-view.library-mode #add-open,
-#dash-view.library-mode #remote-open,
-#dash-view.library-mode #findrr-open,
-#dash-view.library-mode #copy-list,
-#dash-view.library-mode .tb-sep { display: none; }
+.toolbar button.on { color: var(--accent); background: rgba(0, 164, 220, 0.14); }
 
 button { font: inherit; }
 
@@ -3218,6 +3191,18 @@ body.is-embedded .login-wrap {
 .rr-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 2px 26px; }
 .rr-search { display: flex; gap: 8px; margin-bottom: 12px; }
 .rr-search input { flex: 1; min-width: 0; background: rgba(0, 0, 0, 0.42); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; color: var(--text); }
+.rr-section { margin-bottom: 18px; }
+.rr-section-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
+.rr-body:has(.rr-remote) { padding: 0; overflow: hidden; }
+.remote-card.rr-remote {
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
 .rr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .rr-item { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: rgba(15, 19, 26, 0.92); display: flex; flex-direction: column; }
 .rr-item img { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: var(--panel); }

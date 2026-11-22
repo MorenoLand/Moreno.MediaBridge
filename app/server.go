@@ -448,6 +448,7 @@ func Run() {
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
 	mux.HandleFunc("/api/health", srv.handleHealth)
 	mux.HandleFunc("/api/rr/lookup", srv.handleRRLookup)
+	mux.HandleFunc("/api/rr/discover", srv.handleRRDiscover)
 	mux.HandleFunc("/api/rr/catalog", srv.handleRRCatalog)
 	mux.HandleFunc("/api/rr/catalog/monitor", srv.handleRRMonitor)
 	mux.HandleFunc("/api/rr/catalog/remove", srv.handleRRRemove)

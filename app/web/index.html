@@ -100,11 +100,8 @@
 <!-- Dashboard -->
 <section id="dash-view" class="view wide" hidden>
   <div id="toolbar" class="toolbar" role="toolbar" aria-label="Transfer controls" hidden>
-    <div id="rr-switch" class="rr-switch" hidden>
-      <button type="button" id="rr-switch-transfers">Transfers</button>
-      <button type="button" id="rr-switch-library" class="on">Library</button>
-    </div>
     <button type="button" id="view-toggle" title="Toggle card view"><span data-icon="grid"></span></button>
+    <button type="button" id="rr-open" class="lib-toggle" title="Library"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v4H4z"></path><path d="M6 9v10M10 9v10M14 9v10M18 9v10"></path></svg></span></button>
     <span class="tb-sep"></span>
     <button type="button" data-action="resume" title="Start selected"><span data-icon="play"></span><span>Start</span></button>
     <button type="button" data-action="pause" title="Pause selected"><span data-icon="pause"></span><span>Pause</span></button>
@@ -122,9 +119,6 @@
     <button type="button" data-action="arr-refresh" id="arr-refresh" title="Ask Radarr and Sonarr to re-check their download folders and import anything they recognise" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></span><span>Re-scan</span></button>
     <button type="button" data-action="arr-regrab" id="arr-regrab" title="Ask Radarr and Sonarr to search again for downloads whose file is missing" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-4.3-4.3"></path><circle cx="11" cy="11" r="7"></circle></svg></span><span>Re-grab</span></button>
     <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
-    <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
-<button type="button" id="findrr-open" title="Search releases" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span><span>Findrr</span></button>
-    <button type="button" id="rr-open" title="Library, wanted, and requests"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v4H4z"></path><path d="M6 9v10M10 9v10M14 9v10M18 9v10"></path></svg></span><span id="rr-open-label">Library</span></button>
     <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
     <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
   </div>
@@ -198,10 +192,12 @@
   <section id="rr-view" class="view" hidden>
   <aside class="rr-side">
     <nav id="rr-tabs" class="rr-nav" role="tablist">
-      <button type="button" data-rrtab="library" class="on">Library</button>
+      <button type="button" data-rrtab="discover" class="on">Discover</button>
+      <button type="button" data-rrtab="library">Catalog</button>
       <button type="button" data-rrtab="wanted">Wanted</button>
       <button type="button" data-rrtab="requests">Requests</button>
       <button type="button" data-rrtab="downloads">Downloads</button>
+      <button type="button" data-rrtab="remote">Remote</button>
       <button type="button" data-rrtab="indexers">Indexers</button>
     </nav>
     <div class="rr-side-foot">

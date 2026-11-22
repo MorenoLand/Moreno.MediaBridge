@@ -8,6 +8,38 @@ import (
 	"time"
 )
 
+// TestLiveDiscover checks the TMDB lists behind the Discover tab.
+func TestLiveDiscover(t *testing.T) {
+	if os.Getenv("MEDIABRIDGE_LIVE") != "1" {
+		t.Skip("set MEDIABRIDGE_LIVE=1 to query TMDB")
+	}
+	path := os.Getenv("MEDIABRIDGE_CONFIG")
+	if path == "" {
+		t.Skip("set MEDIABRIDGE_CONFIG to config.json")
+	}
+	cfg, err := loadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := NewTMDBClient(cfg.TMDB.APIKey)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	for _, list := range []struct{ path, kind string }{
+		{"/trending/all/week", ""},
+		{"/movie/popular", "movie"},
+		{"/tv/popular", "tv"},
+	} {
+		items, err := client.Discover(ctx, list.path, list.kind)
+		if err != nil {
+			t.Fatalf("%s: %v", list.path, err)
+		}
+		if len(items) == 0 {
+			t.Fatalf("%s returned nothing", list.path)
+		}
+		t.Logf("%s: %d items, first=%q (%s)", list.path, len(items), items[0].Title, items[0].MediaType)
+	}
+}
+
 // TestLiveCatalogSummary checks the imported catalog against Jellyfin without
 // changing either. Needs a file named catalog.json beside the config.
 func TestLiveCatalogSummary(t *testing.T) {

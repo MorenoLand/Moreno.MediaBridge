@@ -1207,10 +1207,8 @@ function show(view) {
   el.dashView.classList.toggle("library-mode", view === "rr");
   const rr = document.getElementById("rr-view");
   if (rr) rr.hidden = view !== "rr";
-  const switcher = document.getElementById("rr-switch");
-  if (switcher) switcher.hidden = view !== "rr";
-  const label = document.getElementById("rr-open-label");
-  if (label) label.textContent = view === "rr" ? "Transfers" : "Library";
+  const libToggle = document.getElementById("rr-open");
+  if (libToggle) libToggle.classList.toggle("on", view === "rr");
   if (view === "dash") void initClipboardPrompt();
 }
 
@@ -1250,7 +1248,6 @@ function render(data) {
     // Adding a download starts a transfer, so it is admin-only too.
     if (el.addOpen) el.addOpen.hidden = !isAdmin;
   if (el.remoteOpen) el.remoteOpen.hidden = !isAdmin;
-  if (el.findrrOpen) el.findrrOpen.hidden = !isAdmin || !data.findrr;
     if (el.arrRegrab) {
       const missing = arrs
         ? (arrs.radarr?.unimported || 0) + (arrs.sonarr?.unimported || 0)
@@ -3507,6 +3504,7 @@ async function loginWith(method, username, password, remember) {
     focusId = null;
     lastDetail = null;
     show("dash");
+    mbOpen("discover");
     applyView();
     startBackdropRotation(result && result.backdrop);
     el.search.value = "";
@@ -4949,8 +4947,8 @@ function remoteMsg(text, isError) {
   el.remoteMsg.className = "remote-msg" + (isError ? " error" : "");
 }
 
-function openRemote() {
-  el.remoteModal.hidden = false;
+function openRemote(embedded) {
+  if (!embedded) el.remoteModal.hidden = false;
   remoteState = { accounts: [], accountId: "", view: null, series: null, views: [], items: [], seasons: [], root: "", filter: "" };
   el.remoteAddForm.hidden = true;
   el.remoteAccount.replaceChildren();
@@ -4966,7 +4964,22 @@ function openRemote() {
 }
 
 function closeRemote() {
+  const embedded = document.querySelector("#rr-body .remote-card");
+  mbRemoteLeave();
+  if (embedded) {
+    mbOpen("discover");
+    return;
+  }
   el.remoteModal.hidden = true;
+}
+
+function mbRemoteLeave() {
+  const card = document.querySelector("#rr-body .remote-card");
+  if (card) {
+    card.classList.remove("rr-remote");
+    const modal = document.getElementById("remote-modal");
+    if (modal) modal.appendChild(card);
+  }
   if (remoteTimer) {
     clearInterval(remoteTimer);
     remoteTimer = null;
@@ -5593,7 +5606,7 @@ if (el.findrrOpen) {
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !el.findrrModal.hidden) closeFindrr();
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && !el.findrrOpen.hidden) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && el.findrrOpen && !el.findrrOpen.hidden) {
       ev.preventDefault();
       openFindrr();
     }
@@ -5619,8 +5632,7 @@ if (el.groupSeriesBtn) {
   });
 }
 
-if (el.remoteOpen) {
-  el.remoteOpen.addEventListener("click", openRemote);
+if (el.remoteClose) {
   el.remoteClose.addEventListener("click", closeRemote);
   el.remoteCancel.addEventListener("click", closeRemote);
   el.remoteModal.addEventListener("click", (ev) => {
@@ -7155,6 +7167,7 @@ function moveAuthInk() {
       isAdmin = !!state.isAdmin;
       firstLoad = true;
       show("dash");
+      mbOpen("discover");
       applyView();
       startBackdropRotation(state.backdrop);
       showLoading();
@@ -7179,15 +7192,17 @@ function moveAuthInk() {
 })();
 
 // ---- native library --------------------------------------------------------
-const mbLib = { tab: "library", catalog: [], lookup: [], requests: [] };
+const mbLib = { tab: "discover", catalog: [], lookup: [], requests: [] };
 const mbView = document.getElementById("rr-view");
 const mbBody = document.getElementById("rr-body");
 const mbMsg = document.getElementById("rr-msg");
 const mbTitles = {
-  library: ["Library", "Search TMDB or browse the monitored catalog"],
+  discover: ["Discover", "Search titles and releases, or request something new"],
+  library: ["Catalog", "Everything MediaBridge tracks, with what Jellyfin has"],
   wanted: ["Wanted", "Titles added in MediaBridge that Jellyfin does not have yet"],
   requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
   downloads: ["Downloads", "Grabs started by MediaBridge and their import state"],
+  remote: ["Remote Jellyfin", "Pull movies and seasons from another Jellyfin server"],
   indexers: ["Indexers", "Sources used for every release search"],
 };
 
@@ -7246,15 +7261,34 @@ function mbRenderTabs() {
   const subNode = document.getElementById("rr-sub");
   if (titleNode) titleNode.textContent = title;
   if (subNode) subNode.textContent = sub;
+  const remoteTab = document.querySelector('#rr-tabs [data-rrtab="remote"]');
+  if (remoteTab) remoteTab.hidden = !isAdmin;
   mbSetCount("");
 }
 
 async function mbLoad() {
   if (!mbBody) return;
+  const embeddedRemote = mbBody.querySelector(".remote-card");
+  if (embeddedRemote && mbLib.tab !== "remote") mbRemoteLeave();
   mbSay("");
+  if (mbLib.tab === "remote") {
+    if (!isAdmin) {
+      mbBody.innerHTML = `<p class="rr-empty">Remote Jellyfin requires a Jellyfin administrator.</p>`;
+      return;
+    }
+    if (!embeddedRemote) {
+      const card = document.querySelector("#remote-modal .remote-card");
+      if (!card) return;
+      card.classList.add("rr-remote");
+      mbBody.replaceChildren(card);
+    }
+    openRemote(true);
+    return;
+  }
   mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
   try {
-    if (mbLib.tab === "library") await mbRenderLibrary();
+    if (mbLib.tab === "discover") await mbRenderDiscover();
+    else if (mbLib.tab === "library") await mbRenderLibrary();
     else if (mbLib.tab === "wanted") await mbRenderWanted();
     else if (mbLib.tab === "requests") await mbRenderRequests();
     else if (mbLib.tab === "downloads") await mbRenderDownloads();
@@ -7262,6 +7296,85 @@ async function mbLoad() {
   } catch (err) {
     mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
   }
+}
+
+async function mbRenderDiscover() {
+  const data = await api("api/rr/discover");
+  const sections = data.sections || [];
+  const total = sections.reduce((n, s) => n + (s.items || []).length, 0);
+  mbSetCount(`${total} titles`);
+  mbBody.innerHTML = `
+    <form id="rr-discover-form" class="rr-search">
+      <input id="rr-discover-query" type="search" placeholder="Search movies and TV, or a scene release" spellcheck="false" autocomplete="off" value="${mbEscape(mbLib.discoverQuery || "")}">
+      <button type="submit" class="primary-btn">Search</button>
+    </form>
+    <div id="rr-discover-results"></div>
+    <div id="rr-discover-sections">${sections.map((section) => `
+      <section class="rr-section">
+        <h3 class="rr-section-title">${mbEscape(section.title)}</h3>
+        <div class="rr-grid">${(section.items || []).map((item) => {
+          let action = "";
+          if (item.catalogId) action = `<span class="rr-badge ${item.available ? "ok" : ""}">${item.available ? "available" : "in catalog"}</span>`;
+          else action = `<button type="button" class="ghost-btn" data-rr-act="request" data-type="${mbEscape(item.mediaType)}" data-tmdb="${item.id}">Request</button>`;
+          return `<div class="rr-item">
+            ${mbPoster(item.poster, item.title)}
+            <div class="rr-item-body">
+              <div class="rr-item-title">${mbEscape(item.title)}</div>
+              <div class="rr-item-sub">${mbEscape((item.mediaType === "tv" ? "TV" : "Movie") + (item.year ? " · " + item.year : ""))}</div>
+              <div class="rr-item-actions">${action}</div>
+            </div>
+          </div>`;
+        }).join("")}</div>
+      </section>`).join("")}</div>`;
+  const form = document.getElementById("rr-discover-form");
+  const input = document.getElementById("rr-discover-query");
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    mbLib.discoverQuery = input.value.trim();
+    mbDiscoverSearch(mbLib.discoverQuery);
+  });
+  input.addEventListener("search", () => {
+    if (!input.value.trim()) {
+      mbLib.discoverQuery = "";
+      mbDiscoverSearch("");
+    }
+  });
+  if (mbLib.discoverQuery) mbDiscoverSearch(mbLib.discoverQuery);
+}
+
+function mbReleaseRow(item) {
+  const local = item.local ? `<span class="rr-badge ok">in library</span>` : "";
+  return `<div class="rr-row">
+    <div class="rr-row-main">
+      <div class="rr-row-title">${mbEscape(item.title)}${local}</div>
+      <div class="rr-row-sub">${mbEscape(`${bytes(item.size)} · ${item.seeders} seeders · ${item.magnet ? "magnet" : "file"}`)}</div>
+    </div>
+    <div class="rr-row-actions">
+      <button type="button" class="ghost-btn" data-rr-act="download" data-magnet="${mbEscape(item.magnet || "")}">Download</button>
+    </div>
+  </div>`;
+}
+
+async function mbDiscoverSearch(query) {
+  const results = document.getElementById("rr-discover-results");
+  const sections = document.getElementById("rr-discover-sections");
+  if (!results || !sections) return;
+  if (!query) {
+    results.innerHTML = "";
+    sections.hidden = false;
+    return;
+  }
+  sections.hidden = true;
+  results.innerHTML = `<p class="rr-empty">Searching…</p>`;
+  const lookup = await api("api/rr/lookup?q=" + encodeURIComponent(query)).catch(() => ({ results: [] }));
+  let findrr = { items: [] };
+  if (isAdmin) findrr = await api("api/findrr?q=" + encodeURIComponent(query)).catch(() => ({ items: [] }));
+  let html = `<h3 class="rr-section-title">Titles</h3>` + mbLookupCards(lookup.results || []);
+  if (isAdmin) {
+    const items = findrr && Array.isArray(findrr.items) ? findrr.items : [];
+    html += `<h3 class="rr-section-title">Releases</h3>` + (items.length ? items.map(mbReleaseRow).join("") : `<p class="rr-empty">No releases for that search.</p>`);
+  }
+  results.innerHTML = html;
 }
 
 function mbCatalogRows(items) {
@@ -7490,10 +7603,8 @@ async function mbRequest(mediaType, tmdbId) {
 if (mbBody) {
   document.getElementById("rr-open")?.addEventListener("click", () => {
     if (mbView && !mbView.hidden) mbClose();
-    else mbOpen("library");
+    else mbOpen();
   });
-  document.getElementById("rr-switch-transfers")?.addEventListener("click", mbClose);
-  document.getElementById("rr-switch-library")?.addEventListener("click", () => mbOpen("library"));
   document.getElementById("rr-back")?.addEventListener("click", mbClose);
   document.getElementById("rr-tabs")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-rrtab]");
@@ -7509,7 +7620,14 @@ if (mbBody) {
     try {
       if (act === "add") await mbAddCatalog(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
       else if (act === "request") await mbRequest(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
-      else if (act === "search") {
+      else if (act === "download") {
+        if (!btn.dataset.magnet) return;
+        const fd = new FormData();
+        fd.append("url", btn.dataset.magnet);
+        fd.append("paused", "false");
+        await api("api/torrent/add", { method: "POST", body: fd });
+        mbSay("Added to Transmission");
+      } else if (act === "search") {
         await api("api/rr/search", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
         mbSay("Search started");
       } else if (act === "remove") {
