@@ -113,6 +113,7 @@ Everything lives in `config.json` next to the binary. Copy
 | `rr.movieMaxSizeGB` | `0` | Reject movie releases larger than this. `0` disables the cap. |
 | `rr.tvMaxSizeGB` | `0` | Reject TV releases larger than this. `0` disables the cap. |
 | `rr.minSeeders` | `1` | Reject releases with fewer seeders. |
+| `rr.blockAdult` | `true` | Reject adult/XXX categories, studios, and title tags. |
 | `rr.allowedLanguages` | `["en"]` | Allowed audio tags. Empty means any. Detects common tags and Cyrillic titles. |
 | `rr.allowMultiAudio` | `false` | Allow releases tagged `MULTI`/`DUAL`. |
 | `solver.enabled` | `false` | Retry challenged indexer requests through a FlareSolverr or Byparr instance. |

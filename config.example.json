@@ -55,7 +55,8 @@
                "tvMaxSizeGB":  0,
                "minSeeders":  1,
                "allowedLanguages":  ["en"],
-               "allowMultiAudio":  false
+               "allowMultiAudio":  false,
+               "blockAdult":  true
            },
     "solver":  {
                    "enabled":  false,
@@ -68,3 +69,4 @@
                     "events":  []
                 }
 }
+

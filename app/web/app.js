@@ -7791,6 +7791,7 @@ async function mbRenderSettings() {
       <label>Movie max size (GB)<input type="number" name="movieMaxSizeGB" min="0" step="0.5" value="${data.movieMaxSizeGB || 0}"></label>
       <label>TV max size (GB)<input type="number" name="tvMaxSizeGB" min="0" step="0.5" value="${data.tvMaxSizeGB || 0}"></label>
       <label>Minimum seeders<input type="number" name="minSeeders" min="0" step="1" value="${data.minSeeders || 0}"></label>
+      <label class="rr-check wide"><input type="checkbox" name="blockAdult"${data.blockAdult ? " checked" : ""}> Block XXX / porn releases</label>
     </section>
     <section class="rr-form">
       <div class="rr-form-head">
@@ -7872,6 +7873,7 @@ async function mbRenderSettings() {
           maxGrabs: parseInt(fd.get("maxGrabs"), 10) || 3,
           allowedLanguages: [...form.querySelectorAll('input[name="language"]:checked')].map((input) => input.value),
           allowMultiAudio: fd.get("allowMultiAudio") === "on",
+          blockAdult: fd.get("blockAdult") === "on",
           libraryMovies: fd.get("libraryMovies"),
           libraryTV: fd.get("libraryTV"),
           libraryMode: fd.get("libraryMode"),

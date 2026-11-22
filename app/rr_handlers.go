@@ -904,6 +904,7 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 			"autoSearch": s.cfg.RR.AutoSearch, "autoApprove": s.cfg.RR.AutoApprove,
 			"searchIntervalMinutes": s.cfg.RR.SearchIntervalMinutes, "maxGrabs": s.cfg.RR.MaxGrabs,
 			"allowedLanguages": s.cfg.RR.AllowedLanguages, "allowMultiAudio": s.cfg.RR.AllowMultiAudio,
+			"blockAdult":    s.cfg.RR.BlockAdult,
 			"libraryMovies": s.cfg.Library.Movies, "libraryTV": s.cfg.Library.TV, "libraryMode": s.cfg.Library.Mode,
 			"solverEnabled": s.cfg.Solver.Enabled, "solverURL": s.cfg.Solver.URL, "solverTimeoutSeconds": s.cfg.Solver.TimeoutSeconds,
 			"webhookEnabled": s.cfg.Webhook.Enabled, "webhookURL": s.cfg.Webhook.URL, "webhookEvents": s.cfg.Webhook.Events,
@@ -939,6 +940,7 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		MaxGrabs              int      `json:"maxGrabs"`
 		AllowedLanguages      []string `json:"allowedLanguages"`
 		AllowMultiAudio       bool     `json:"allowMultiAudio"`
+		BlockAdult            bool     `json:"blockAdult"`
 		LibraryMovies         string   `json:"libraryMovies"`
 		LibraryTV             string   `json:"libraryTV"`
 		LibraryMode           string   `json:"libraryMode"`
@@ -1044,6 +1046,7 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 	s.cfg.RR.MaxGrabs = body.MaxGrabs
 	s.cfg.RR.AllowedLanguages = languages
 	s.cfg.RR.AllowMultiAudio = body.AllowMultiAudio
+	s.cfg.RR.BlockAdult = body.BlockAdult
 	s.cfg.Library.Movies = strings.TrimSpace(body.LibraryMovies)
 	s.cfg.Library.TV = strings.TrimSpace(body.LibraryTV)
 	if mode != "" {

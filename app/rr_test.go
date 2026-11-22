@@ -72,6 +72,18 @@ func TestEvaluateReleaseRejectsDisallowedLanguage(t *testing.T) {
 	}
 }
 
+func TestLooksAdult(t *testing.T) {
+	if !looksAdult("MomXXX 26 11 10 Kitana Lure And Emily Bright XXX", 0) {
+		t.Fatal("XXX title not flagged")
+	}
+	if !looksAdult("Some Film", 6000) {
+		t.Fatal("adult category not flagged")
+	}
+	if looksAdult("xXx.2002.720p.WEB-DL", 2000) {
+		t.Fatal("the movie xXx must not be flagged")
+	}
+}
+
 func TestProfileAllows(t *testing.T) {
 	hd := profileFor("hd-1080p")
 	if !hd.allows(7) || hd.allows(31) {

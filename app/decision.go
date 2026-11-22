@@ -13,6 +13,7 @@ type rrLimits struct {
 	MinSeeders    int
 	Languages     map[string]bool
 	AllowMulti    bool
+	BlockAdult    bool
 }
 
 func (s *server) rrLimits() rrLimits {
@@ -20,6 +21,7 @@ func (s *server) rrLimits() rrLimits {
 		MaxResolution: s.cfg.RR.MaxResolution,
 		MinSeeders:    s.cfg.RR.MinSeeders,
 		AllowMulti:    s.cfg.RR.AllowMultiAudio,
+		BlockAdult:    s.cfg.RR.BlockAdult,
 		Languages:     map[string]bool{},
 	}
 	for _, code := range s.cfg.RR.AllowedLanguages {
@@ -54,6 +56,9 @@ func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib 
 	}
 	if !profile.allows(rel.Quality.ID) {
 		return reject(fmt.Sprintf("%s is not allowed by the %s profile", rel.Quality.Name, profile.Name))
+	}
+	if limits.BlockAdult && looksAdult(rel.Title, rel.Category) {
+		return reject("adult or XXX release")
 	}
 	if limits.MaxResolution > 0 && rel.Quality.Resolution > limits.MaxResolution {
 		return reject(fmt.Sprintf("%dp is above the %dp cap", rel.Quality.Resolution, limits.MaxResolution))

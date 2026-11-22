@@ -99,6 +99,7 @@ type RRConfig struct {
 	MinSeeders            int      `json:"minSeeders"`
 	AllowedLanguages      []string `json:"allowedLanguages"`
 	AllowMultiAudio       bool     `json:"allowMultiAudio"`
+	BlockAdult            bool     `json:"blockAdult"`
 }
 
 type LibraryConfig struct {
@@ -209,7 +210,7 @@ func defaultConfig() Config {
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
-		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p"},
+		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p", BlockAdult: true},
 		Solver:                SolverConfig{URL: "http://127.0.0.1:8191", TimeoutSeconds: 60},
 	}
 }
