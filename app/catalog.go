@@ -208,10 +208,12 @@ func (t *TMDBClient) Details(ctx context.Context, mediaType string, id int64) (C
 
 // librarySnapshot is what Jellyfin already holds, keyed by provider id.
 type librarySnapshot struct {
-	movies map[int64]bool
-	series map[int64]map[int]int
-	byTVDB map[int64]map[int]int
-	at     time.Time
+	movies     map[int64]bool
+	movieNames map[string]bool
+	series     map[int64]map[int]int
+	byTVDB     map[int64]map[int]int
+	byName     map[string]map[int]int
+	at         time.Time
 }
 
 func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) {
@@ -222,10 +224,14 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 	}
 	key := strings.TrimSpace(s.cfg.Jellyfin.APIKey)
 	if key == "" {
-		return &librarySnapshot{movies: map[int64]bool{}, series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}, at: time.Now()}, nil
+		return &librarySnapshot{
+			movies: map[int64]bool{}, movieNames: map[string]bool{},
+			series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}, byName: map[string]map[int]int{},
+			at: time.Now(),
+		}, nil
 	}
 	base := strings.TrimRight(s.cfg.Jellyfin.URL, "/")
-	u := base + "/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=ProviderIds,ParentIndexNumber,IndexNumber,PremiereDate&api_key=" + key
+	u := base + "/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=ProviderIds,ParentIndexNumber,IndexNumber,PremiereDate,ProductionYear&api_key=" + key
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, err
@@ -243,7 +249,9 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 	var reply struct {
 		Items []struct {
 			ID          string            `json:"Id"`
+			Name        string            `json:"Name"`
 			Type        string            `json:"Type"`
+			Year        int               `json:"ProductionYear"`
 			ParentIndex int               `json:"ParentIndexNumber"`
 			ProviderIDs map[string]string `json:"ProviderIds"`
 			SeriesID    string            `json:"SeriesId"`
@@ -253,13 +261,16 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 		return nil, err
 	}
 	snap := &librarySnapshot{
-		movies: map[int64]bool{},
-		series: map[int64]map[int]int{},
-		byTVDB: map[int64]map[int]int{},
-		at:     time.Now(),
+		movies:     map[int64]bool{},
+		movieNames: map[string]bool{},
+		series:     map[int64]map[int]int{},
+		byTVDB:     map[int64]map[int]int{},
+		byName:     map[string]map[int]int{},
+		at:         time.Now(),
 	}
 	seriesTmdb := map[string]int64{}
 	seriesTvdb := map[string]int64{}
+	seriesName := map[string]string{}
 	for _, item := range reply.Items {
 		tmdb, _ := strconv.ParseInt(item.ProviderIDs["Tmdb"], 10, 64)
 		tvdb, _ := strconv.ParseInt(item.ProviderIDs["Tvdb"], 10, 64)
@@ -268,6 +279,7 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 			if tmdb > 0 {
 				snap.movies[tmdb] = true
 			}
+			snap.movieNames[libraryNameKey(item.Name, item.Year)] = true
 		case "Series":
 			if tmdb > 0 {
 				seriesTmdb[item.ID] = tmdb
@@ -275,6 +287,7 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 			if tvdb > 0 {
 				seriesTvdb[item.ID] = tvdb
 			}
+			seriesName[item.ID] = libraryNameKey(item.Name, item.Year)
 		}
 	}
 	for _, item := range reply.Items {
@@ -293,9 +306,29 @@ func (s *server) jellyfinLibrary(ctx context.Context) (*librarySnapshot, error) 
 			}
 			snap.byTVDB[tvdb][item.ParentIndex]++
 		}
+		if key, ok := seriesName[item.SeriesID]; ok {
+			if snap.byName[key] == nil {
+				snap.byName[key] = map[int]int{}
+			}
+			snap.byName[key][item.ParentIndex]++
+		}
 	}
 	s.libSnap = snap
 	return snap, nil
+}
+
+func libraryNameKey(name string, year int) string {
+	return normTitle(name) + ":" + strconv.Itoa(year)
+}
+
+func (snap *librarySnapshot) hasMovie(item CatalogItem) bool {
+	if snap == nil {
+		return false
+	}
+	if item.TMDBID > 0 && snap.movies[item.TMDBID] {
+		return true
+	}
+	return snap.movieNames[libraryNameKey(item.Title, item.Year)]
 }
 
 func (snap *librarySnapshot) seasons(item CatalogItem) map[int]int {
@@ -308,7 +341,9 @@ func (snap *librarySnapshot) seasons(item CatalogItem) map[int]int {
 		}
 	}
 	if item.TVDBID > 0 {
-		return snap.byTVDB[item.TVDBID]
+		if seasons, ok := snap.byTVDB[item.TVDBID]; ok {
+			return seasons
+		}
 	}
-	return nil
+	return snap.byName[libraryNameKey(item.Title, item.Year)]
 }

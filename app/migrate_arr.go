@@ -50,7 +50,12 @@ func (s *server) importFromArrs(ctx context.Context) (int, int, error) {
 			Path       string `json:"path"`
 			RootFolder string `json:"rootFolderPath"`
 			ProfileID  int    `json:"qualityProfileId"`
-			MovieFile  struct {
+			Images     []struct {
+				CoverType string `json:"coverType"`
+				URL       string `json:"url"`
+				RemoteURL string `json:"remoteUrl"`
+			} `json:"images"`
+			MovieFile struct {
 				Quality struct {
 					Quality struct {
 						ID   int    `json:"id"`
@@ -78,6 +83,16 @@ func (s *server) importFromArrs(ctx context.Context) (int, int, error) {
 			if row.MovieFile.Quality.Quality.ID > 0 {
 				item.FileQuality = row.MovieFile.Quality.Quality.ID
 			}
+			for _, image := range row.Images {
+				if strings.EqualFold(image.CoverType, "poster") {
+					if image.RemoteURL != "" {
+						item.Poster = image.RemoteURL
+					} else {
+						item.Poster = image.URL
+					}
+					break
+				}
+			}
 			if err := s.catalog.Upsert(item); err == nil {
 				movies++
 			}
@@ -104,7 +119,12 @@ func (s *server) importFromArrs(ctx context.Context) (int, int, error) {
 			Path       string `json:"path"`
 			RootFolder string `json:"rootFolderPath"`
 			ProfileID  int    `json:"qualityProfileId"`
-			Seasons    []struct {
+			Images     []struct {
+				CoverType string `json:"coverType"`
+				URL       string `json:"url"`
+				RemoteURL string `json:"remoteUrl"`
+			} `json:"images"`
+			Seasons []struct {
 				SeasonNumber int  `json:"seasonNumber"`
 				Monitored    bool `json:"monitored"`
 				Statistics   struct {
@@ -132,6 +152,16 @@ func (s *server) importFromArrs(ctx context.Context) (int, int, error) {
 			}
 			if item.RootFolder == "" {
 				item.RootFolder = s.cfg.Library.TV
+			}
+			for _, image := range row.Images {
+				if strings.EqualFold(image.CoverType, "poster") {
+					if image.RemoteURL != "" {
+						item.Poster = image.RemoteURL
+					} else {
+						item.Poster = image.URL
+					}
+					break
+				}
 			}
 			for _, season := range row.Seasons {
 				if season.SeasonNumber == 0 {

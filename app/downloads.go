@@ -193,11 +193,14 @@ func (s *server) processNativeDownloads(ctx context.Context) {
 			continue
 		}
 		res, err := localSortApply(ctx, details, SortApplyRequest{
-			TorrentID: tor.ID, Engine: "move", Paths: paths, RemoveTorrent: true,
+			TorrentID: tor.ID, Engine: "move", Paths: paths, RemoveTorrent: true, DeleteData: true,
 		}, s.cfg.Library)
 		if err != nil {
 			s.downloads.Update(dl.Hash, func(d *Download) { d.Status = "failed"; d.Error = err.Error() })
 			continue
+		}
+		if rerr := s.transmission.Remove(ctx, []int64{tor.ID}, true); rerr != nil {
+			log.Printf("native import remove %s: %v", tor.Name, rerr)
 		}
 		s.downloads.Update(dl.Hash, func(d *Download) { d.Status = "imported"; d.Error = "" })
 		_, _ = s.catalog.Update(dl.ItemID, func(item *CatalogItem) {
@@ -249,9 +252,9 @@ func (s *server) rrAutoSearch(ctx context.Context) {
 	if max <= 0 {
 		max = 3
 	}
-	grabbed := 0
+	grabbed, attempts := 0, 0
 	for _, item := range s.catalog.List() {
-		if grabbed >= max {
+		if grabbed >= max || attempts >= max*6 {
 			break
 		}
 		if !item.Monitored || s.downloads.Active(item.ID) {
@@ -260,19 +263,17 @@ func (s *server) rrAutoSearch(ctx context.Context) {
 		if !item.LastSearch.IsZero() && time.Since(item.LastSearch) < time.Duration(s.cfg.RR.SearchIntervalMinutes)*time.Minute {
 			continue
 		}
+		attempts++
 		if item.MediaType == "movie" {
-			if lib != nil && lib.movies[item.TMDBID] {
-				continue
+			if !lib.hasMovie(item) {
+				if rel, ok := s.findForItem(ctx, item, 0, 0, lib); ok {
+					if _, err := s.grabRelease(ctx, rel, item, 0, 0); err != nil {
+						log.Printf("rr grab %s: %v", item.Title, err)
+					} else {
+						grabbed++
+					}
+				}
 			}
-			rel, ok := s.findForItem(ctx, item, 0, 0, lib)
-			if !ok {
-				continue
-			}
-			if _, err := s.grabRelease(ctx, rel, item, 0, 0); err != nil {
-				log.Printf("rr grab %s: %v", item.Title, err)
-				continue
-			}
-			grabbed++
 			_, _ = s.catalog.Update(item.ID, func(it *CatalogItem) { it.LastSearch = time.Now().UTC() })
 			continue
 		}
@@ -281,17 +282,15 @@ func (s *server) rrAutoSearch(ctx context.Context) {
 			if grabbed >= max {
 				break
 			}
-			rel, ok := s.findForItem(ctx, item, season.Number, 0, lib)
-			if !ok {
-				continue
+			if rel, ok := s.findForItem(ctx, item, season.Number, 0, lib); ok {
+				if _, err := s.grabRelease(ctx, rel, item, season.Number, 0); err != nil {
+					log.Printf("rr grab %s S%02d: %v", item.Title, season.Number, err)
+				} else {
+					grabbed++
+				}
 			}
-			if _, err := s.grabRelease(ctx, rel, item, season.Number, 0); err != nil {
-				log.Printf("rr grab %s S%02d: %v", item.Title, season.Number, err)
-				continue
-			}
-			grabbed++
-			_, _ = s.catalog.Update(item.ID, func(it *CatalogItem) { it.LastSearch = time.Now().UTC() })
 		}
+		_, _ = s.catalog.Update(item.ID, func(it *CatalogItem) { it.LastSearch = time.Now().UTC() })
 	}
 }
 

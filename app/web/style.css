@@ -3195,6 +3195,20 @@ body.is-embedded .login-wrap {
 .rr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .rr-item { position: relative; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--panel2); display: flex; flex-direction: column; }
 .rr-item img { width: 100%; aspect-ratio: 2/3; object-fit: cover; background: var(--panel); }
+.rr-item .rr-poster { width: 100%; aspect-ratio: 2/3; font-size: 30px; border-radius: 0; }
+.rr-poster {
+  width: 34px;
+  height: 50px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.02));
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 700;
+}
 .rr-item-body { padding: 7px 8px 8px; display: flex; flex-direction: column; gap: 4px; min-height: 74px; }
 .rr-item-title { font-size: 12.5px; font-weight: 600; line-height: 1.25; }
 .rr-item-sub { font-size: 11px; color: var(--muted); }

@@ -35,7 +35,7 @@ func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib 
 		return reject("wrong year")
 	}
 	if item.MediaType == "movie" {
-		if lib != nil && lib.movies[item.TMDBID] {
+		if lib.hasMovie(item) {
 			return reject("already in the library")
 		}
 		if item.FileQuality > 0 && rel.Quality.Rank <= qualityFor(item.FileQuality).Rank {

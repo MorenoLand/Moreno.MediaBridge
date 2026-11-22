@@ -57,7 +57,7 @@ func (s *server) catalogView(ctx context.Context, item CatalogItem, lib *library
 		return view
 	}
 	if item.MediaType == "movie" {
-		view.Available = lib.movies[item.TMDBID]
+		view.Available = lib.hasMovie(item)
 		return view
 	}
 	have := lib.seasons(item)
@@ -120,6 +120,31 @@ func (s *server) addCatalogItem(ctx context.Context, mediaType string, tmdbID in
 		}
 	}
 	item.Source = "native"
+	if existing, found := s.catalog.Get(item.ID); found {
+		item.Added = existing.Added
+		item.Source = existing.Source
+		item.Path = existing.Path
+		item.FileQuality = existing.FileQuality
+		item.LastSearch = existing.LastSearch
+		item.LastImport = existing.LastImport
+		if item.MediaType == "tv" {
+			wanted := map[int]bool{}
+			for _, season := range seasons {
+				wanted[season] = true
+			}
+			for i := range item.Seasons {
+				if wanted[item.Seasons[i].Number] || (len(seasons) == 0 && item.Seasons[i].Aired) {
+					item.Seasons[i].Monitored = true
+					continue
+				}
+				for _, old := range existing.Seasons {
+					if old.Number == item.Seasons[i].Number && old.Monitored {
+						item.Seasons[i].Monitored = true
+					}
+				}
+			}
+		}
+	}
 	if err := s.catalog.Upsert(item); err != nil {
 		return item, err
 	}
@@ -616,10 +641,17 @@ func (s *server) handleRRDownloads(w http.ResponseWriter, r *http.Request) {
 func (s *server) handleRRIndexers(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
-		if _, ok := s.requireSession(w, r); !ok {
+		sess, ok := s.requireSession(w, r)
+		if !ok {
 			return
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"indexers": s.indexers.List()})
+		list := s.indexers.List()
+		if !sess.IsAdmin {
+			for i := range list {
+				list[i].APIKey = ""
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"indexers": list})
 	case http.MethodPost:
 		if _, ok := s.requireAdmin(w, r); !ok {
 			return

@@ -1,4 +1,4 @@
-// mediabridge front end. No framework, no build step: this is served straight from
+﻿// mediabridge front end. No framework, no build step: this is served straight from
 // the embedded assets in the Go binary.
 //
 // API paths are relative on purpose. Combined with <base href="./"> in
@@ -317,7 +317,7 @@ try {
 // ---- formatting -----------------------------------------------------------
 
 function bytes(n) {
-  if (n == null || n < 0) return "–";
+  if (n == null || n < 0) return "â€“";
   if (n === 0) return "0 B";
   const units = ["B", "KB", "MB", "GB", "TB"];
   let i = 0;
@@ -330,20 +330,20 @@ function bytes(n) {
 }
 
 function rate(n) {
-  return n > 0 ? `${bytes(n)}/s` : "–";
+  return n > 0 ? `${bytes(n)}/s` : "â€“";
 }
 
 function dateFmt(unix) {
-  if (!unix || unix <= 0) return "–";
+  if (!unix || unix <= 0) return "â€“";
   return new Date(unix * 1000).toLocaleString();
 }
 
 function countOrDash(n) {
-  return typeof n === "number" && n >= 0 ? String(n) : "–";
+  return typeof n === "number" && n >= 0 ? String(n) : "â€“";
 }
 
 function ratioFmt(r) {
-  if (typeof r !== "number" || r < 0) return "–";
+  if (typeof r !== "number" || r < 0) return "â€“";
   return r.toFixed(2);
 }
 
@@ -353,11 +353,11 @@ function limitFmt(limited, value) {
 }
 
 function hostOf(url) {
-  if (!url) return "–";
+  if (!url) return "â€“";
   try {
     return new URL(url).host || url;
   } catch {
-    return url.length > 48 ? url.slice(0, 47) + "…" : url;
+    return url.length > 48 ? url.slice(0, 47) + "â€¦" : url;
   }
 }
 
@@ -675,7 +675,7 @@ function updateHead() {
       th.classList.add(sortDir > 0 ? "sorted-asc" : "sorted-desc");
       const s = document.createElement("span");
       s.className = "sort-arrow";
-      s.textContent = sortDir > 0 ? " ▲" : " ▼";
+      s.textContent = sortDir > 0 ? " â–²" : " â–¼";
       th.appendChild(s);
     }
   }
@@ -1015,7 +1015,7 @@ function showLoading() {
     el.cardsEmpty = null;
   }
   const p = document.createElement("p");
-  p.textContent = "Loading…";
+  p.textContent = "Loadingâ€¦";
   if (view === "cards" && el.cards) {
     const box = document.createElement("div");
     box.className = "empty";
@@ -1284,7 +1284,7 @@ function render(data) {
   refreshMovieOverlay();
 }
 
-// Filters re-render from the cached payload — no network round trip.
+// Filters re-render from the cached payload â€” no network round trip.
 function renderCached() {
   if (lastData) render(lastData);
 }
@@ -1299,15 +1299,15 @@ function renderStatusbar(data, shown) {
   left.push(`${shown}/${total} torrents`);
   left.push(sel === 1 ? "1 selected" : `${sel} selected`);
   left.push(`${active} active`);
-  el.sbLeft.textContent = left.join(" · ");
+  el.sbLeft.textContent = left.join(" Â· ");
 
   const right = [];
-  right.push(`↓ ${rate(s.downloadSpeed)}`);
-  right.push(`↑ ${rate(s.uploadSpeed)}`);
+  right.push(`â†“ ${rate(s.downloadSpeed)}`);
+  right.push(`â†‘ ${rate(s.uploadSpeed)}`);
   if (typeof s.freeSpace === "number" && s.freeSpace >= 0) {
     right.push(`Free ${bytes(s.freeSpace)}`);
   }
-  el.sbRates.textContent = right.join(" · ");
+  el.sbRates.textContent = right.join(" Â· ");
 }
 
 // ---- toolbar --------------------------------------------------------------
@@ -1448,18 +1448,18 @@ const MENU_ITEMS = [
   { action: "verify", icon: "check", label: "Verify local data" },
   { action: "reannounce", icon: "refresh", label: "Update trackers" },
   { sep: true },
-  { action: "move", icon: "folder", label: "Move data…" },
-  { action: "rename", icon: "edit", label: "Rename…" },
+  { action: "move", icon: "folder", label: "Move dataâ€¦" },
+  { action: "rename", icon: "edit", label: "Renameâ€¦" },
   { sep: true },
-  { action: "sort", icon: "sort", label: "Sort into library…" },
-  { action: "identify", icon: "search", label: "Identify…" },
+  { action: "sort", icon: "sort", label: "Sort into libraryâ€¦" },
+  { action: "identify", icon: "search", label: "Identifyâ€¦" },
   { sep: true },
   { action: "copy-magnet", icon: "link", label: "Copy magnet link" },
   { action: "copy-path", icon: "copy", label: "Copy torrent path" },
   { action: "properties", icon: "info", label: "Properties" },
   { sep: true },
-  { action: "remove", icon: "x", label: "Remove…" },
-  { action: "remove-data", icon: "trash", label: "Remove and delete data…" },
+  { action: "remove", icon: "x", label: "Removeâ€¦" },
+  { action: "remove-data", icon: "trash", label: "Remove and delete dataâ€¦" },
 ];
 
 function torrentById(id) {
@@ -1486,7 +1486,7 @@ function openMenu(x, y) {
     b.appendChild(g);
     const l = document.createElement("span");
     l.textContent = item.action === "sort" && selected.size > 1
-      ? `Import ${selected.size} downloads…`
+      ? `Import ${selected.size} downloadsâ€¦`
       : item.label;
     b.appendChild(l);
     b.addEventListener("click", () => {
@@ -1650,7 +1650,7 @@ const SETTING_SCHEMA = [
     { key: "pex-enabled", label: "Peer exchange", type: "check" },
     { key: "dht-enabled", label: "Distributed hash table (DHT)", type: "check" },
     { key: "lpd-enabled", label: "Local peer discovery", type: "check" },
-    { key: "utp-enabled", label: "µTP transport", type: "check" },
+    { key: "utp-enabled", label: "ÂµTP transport", type: "check" },
     { key: "encryption", label: "Encryption", type: "select", options: ["required", "preferred", "tolerated"] },
     { key: "blocklist-enabled", label: "Enable blocklist", type: "check" },
     { key: "blocklist-url", label: "Blocklist URL", type: "text" },
@@ -1712,7 +1712,7 @@ function closeSettings() {
 }
 
 async function loadSettings() {
-  el.settingsBody.innerHTML = '<p class="settings-loading">Loading…</p>';
+  el.settingsBody.innerHTML = '<p class="settings-loading">Loadingâ€¦</p>';
   try {
     settingsData = await api("api/session-settings");
   } catch (err) {
@@ -1758,7 +1758,7 @@ function renderSettingsBody() {
       const out = document.createElement("span");
       out.className = "port-result";
       btn.addEventListener("click", async () => {
-        out.textContent = "Testing…";
+        out.textContent = "Testingâ€¦";
         out.classList.remove("bad");
         try {
           const r = await api("api/port-test", { method: "POST" });
@@ -2121,7 +2121,7 @@ function syncCardSort() {
     el.cardSortDir.classList.toggle("desc", sortDir < 0);
     el.cardSortDir.disabled = !sortKey;
     el.cardSortDir.title = sortKey
-      ? (sortDir > 0 ? "Ascending — click for descending" : "Descending — click for ascending")
+      ? (sortDir > 0 ? "Ascending â€” click for descending" : "Descending â€” click for ascending")
       : "Pick a sort field first";
   }
 }
@@ -2132,7 +2132,7 @@ function syncCardSort() {
 // else. The clipboard is the handoff to whatever search comes next.
 //
 // This copies the selection and nothing else. Select the releases worth
-// replacing — shift and ctrl work as they do everywhere else in the table —
+// replacing â€” shift and ctrl work as they do everywhere else in the table â€”
 // and take exactly those. One title per line, no decoration, so the result
 // pastes straight into a tracker search.
 //
@@ -2182,7 +2182,7 @@ function updateCopyList() {
     el.copyListCount.textContent = count;
   }
   const title = n
-    ? `${n} selected — click to copy the titles, right-click for the raw release names`
+    ? `${n} selected â€” click to copy the titles, right-click for the raw release names`
     : "Nothing selected";
   if (el.copyList.title !== title) {
     el.copyList.title = title;
@@ -2800,7 +2800,7 @@ function updateGroupCard(entry, g) {
   const active = g.members.filter((m) => transferring(m)).length;
   const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
   const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
-  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} Â· ${active ? `${active} active Â· ` : ""}${bytes(total)}`;
+  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} Ã‚Â· ${active ? `${active} active Ã‚Â· ` : ""}${bytes(total)}`;
   if (entry.metaEl.textContent !== label) entry.metaEl.textContent = label;
   entry.card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
   const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
@@ -3049,7 +3049,7 @@ function cardFor(t) {
 function cardDiag() {
   const tag = document.getElementById("build-tag");
   if (!tag) return;
-  const base = tag.dataset.base || tag.textContent.split(" · ")[0];
+  const base = tag.dataset.base || tag.textContent.split(" Â· ")[0];
   tag.dataset.base = base;
   // The build tag and nothing else. It used to also report the card and poster
   // geometry and shout CLIPPED when they disagreed, which was for a card-sizing
@@ -3065,7 +3065,7 @@ function cardDiag() {
   }
 }
 
-// cardMetaText builds the "2021 · Downloading · 57%" line. Shared by initial
+// cardMetaText builds the "2021 Â· Downloading Â· 57%" line. Shared by initial
 // paint and late art arrivals so both agree.
 function cardMetaText(t, art) {
   const pct = Math.floor((t.percentDone || 0) * 100);
@@ -3073,7 +3073,7 @@ function cardMetaText(t, art) {
   if (art && art.year) bits.push(String(art.year));
   bits.push(statusLabel(t));
   bits.push(`${pct}%`);
-  return bits.join(" · ");
+  return bits.join(" Â· ");
 }
 
 // paintCards fills in posters and clean titles that arrived after first
@@ -3230,15 +3230,15 @@ function renderDetail(force) {
 
     el.detailBody.appendChild(kvGrid([
       ["Status", statusLabel(d)],
-      ["Error", d.errorString || "–"],
+      ["Error", d.errorString || "â€“"],
       ["Downloaded", `${bytes(d.downloadedEver)} of ${bytes(d.totalSize)}`],
       ["Uploaded", `${bytes(d.uploadedEver)} (ratio ${ratioFmt(d.uploadRatio)})`],
       ["Download speed", rate(d.rateDownload)],
       ["Upload speed", rate(d.rateUpload)],
       ["Download limit", limitFmt(d.downloadLimited, d.downloadLimit)],
       ["Upload limit", limitFmt(d.uploadLimited, d.uploadLimit)],
-      ["Queue position", typeof d.queuePosition === "number" ? `#${d.queuePosition + 1}` : "–"],
-      ["Location", d.downloadDir || "–"],
+      ["Queue position", typeof d.queuePosition === "number" ? `#${d.queuePosition + 1}` : "â€“"],
+      ["Location", d.downloadDir || "â€“"],
     ]));
     return;
   }
@@ -3255,11 +3255,11 @@ function renderDetail(force) {
     for (const t of d.trackers) {
       const tr = document.createElement("tr");
       const cells = [
-        String(t.tier ?? "–"),
+        String(t.tier ?? "â€“"),
         hostOf(t.announce),
         countOrDash(t.seeders),
         countOrDash(t.leechers),
-        (t.lastAnnounceResult || "–").slice(0, 120),
+        (t.lastAnnounceResult || "â€“").slice(0, 120),
       ];
       for (const c of cells) {
         const td = document.createElement("td");
@@ -3287,8 +3287,8 @@ function renderDetail(force) {
     for (const p of d.peers.slice(0, cap)) {
       const tr = document.createElement("tr");
       const cells = [
-        p.address || "–",
-        (p.clientName || "–").slice(0, 40),
+        p.address || "â€“",
+        (p.clientName || "â€“").slice(0, 40),
         `${Math.floor((p.progress || 0) * 100)}%`,
         rate(p.rateToClient),
         rate(p.rateToPeer),
@@ -3306,7 +3306,7 @@ function renderDetail(force) {
     if (d.peers.length > cap) {
       const more = document.createElement("div");
       more.className = "detail-cap";
-      more.textContent = `…and ${d.peers.length - cap} more`;
+      more.textContent = `â€¦and ${d.peers.length - cap} more`;
       el.detailBody.appendChild(more);
     }
     return;
@@ -3349,12 +3349,12 @@ function renderDetail(force) {
       ["Added", dateFmt(d.addedDate)],
       ["Created", dateFmt(d.dateCreated)],
       ["Last active", dateFmt(d.activityDate)],
-      ["Creator", d.creator || "–"],
-      ["Comment", d.comment || "–"],
-      ["Hash", d.hashString || "–"],
-      ["Pieces", d.pieceCount > 0 ? `${d.pieceCount} × ${bytes(d.pieceSize)}` : "–"],
+      ["Creator", d.creator || "â€“"],
+      ["Comment", d.comment || "â€“"],
+      ["Hash", d.hashString || "â€“"],
+      ["Pieces", d.pieceCount > 0 ? `${d.pieceCount} Ã— ${bytes(d.pieceSize)}` : "â€“"],
       ["Have", `${bytes(d.haveValid)} verified${d.haveUnchecked ? ` (+${bytes(d.haveUnchecked)} unchecked)` : ""}`],
-      ["Labels", (d.labels && d.labels.length ? d.labels.join(", ") : "–")],
+      ["Labels", (d.labels && d.labels.length ? d.labels.join(", ") : "â€“")],
     ]));
     return;
   }
@@ -3368,7 +3368,7 @@ function renderDetail(force) {
     const have = bits.filter(Boolean).length;
     const cap = document.createElement("div");
     cap.className = "detail-cap";
-    cap.textContent = `${have} of ${bits.length} pieces · ${bytes(d.pieceSize)} each`;
+    cap.textContent = `${have} of ${bits.length} pieces Â· ${bytes(d.pieceSize)} each`;
     el.detailBody.appendChild(cap);
     el.detailBody.appendChild(pieceStrip(bits, 4000));
   }
@@ -3396,7 +3396,7 @@ async function api(path, options) {
   try {
     body = await res.json();
   } catch {
-    // Non-JSON (proxy error page, etc.) — fall through with a generic message.
+    // Non-JSON (proxy error page, etc.) â€” fall through with a generic message.
   }
 
   if (!res.ok) {
@@ -3486,7 +3486,7 @@ async function loginWith(method, username, password, remember) {
   el.loginError.hidden = true;
   el.loginButton.disabled = true;
   el.loginButton.classList.add("loading");
-  el.loginButtonLabel.textContent = "Signing in…";
+  el.loginButtonLabel.textContent = "Signing inâ€¦";
   try {
     const result = await api("api/login", {
       method: "POST",
@@ -3777,7 +3777,7 @@ function paintCaseBack(g, w, h, t, art, still) {
   if (art && art.year) bits.push(String(art.year));
   if (art && art.rating) bits.push(`${art.rating.toFixed(1)} STARS`);
   bits.push(t ? statusLabel(t) : "");
-  const byline = bits.filter(Boolean).join("   ·   ").slice(0, 74);
+  const byline = bits.filter(Boolean).join("   Â·   ").slice(0, 74);
   const bylineH = Math.round(h * 0.03);
 
   // ---- the foot of the sleeve, measured before the copy is set -----------------
@@ -3808,7 +3808,7 @@ function paintCaseBack(g, w, h, t, art, still) {
   let creditLines = [];
   if (art && art.cast && art.cast.length) {
     g.font = `500 ${Math.round(w * 0.024)}px system-ui, sans-serif`;
-    creditLines = wrapInto(g, art.cast.slice(0, 18).join("   ·   "), col);
+    creditLines = wrapInto(g, art.cast.slice(0, 18).join("   Â·   "), col);
   }
 
   // ---- the picture, and how much of the back it takes --------------------------
@@ -3881,7 +3881,7 @@ function paintCaseBack(g, w, h, t, art, still) {
     const maxLines = Math.max(2, Math.floor(room / synLH));
     synLines = all.slice(0, maxLines);
     if (all.length > maxLines) {
-      synLines[maxLines - 1] = synLines[maxLines - 1].replace(/\s+\S*$/, "") + "…";
+      synLines[maxLines - 1] = synLines[maxLines - 1].replace(/\s+\S*$/, "") + "â€¦";
     }
   }
 
@@ -3979,7 +3979,7 @@ function paintCaseBack(g, w, h, t, art, still) {
     g.font = `400 ${Math.round(w * 0.028)}px system-ui, sans-serif`;
     g.fillStyle = caseInk.mute;
     for (const f of feats) {
-      g.fillText("·   " + f, pad, ey);
+      g.fillText("Â·   " + f, pad, ey);
       ey += featLH;
     }
   }
@@ -4010,9 +4010,9 @@ function paintCaseBack(g, w, h, t, art, still) {
   }
   g.stroke();
   const specs = [
-    ["SIZE", t ? bytes(t.totalSize) : "—"],
-    ["COMPLETE", t ? Math.floor((t.percentDone || 0) * 100) + "%" : "—"],
-    ["ADDED", t && t.addedDate ? new Date(t.addedDate * 1000).toLocaleDateString() : "—"],
+    ["SIZE", t ? bytes(t.totalSize) : "â€”"],
+    ["COMPLETE", t ? Math.floor((t.percentDone || 0) * 100) + "%" : "â€”"],
+    ["ADDED", t && t.addedDate ? new Date(t.addedDate * 1000).toLocaleDateString() : "â€”"],
   ];
   specs.forEach(([label, value], i) => {
     const cx = pad + (col / 3) * i + Math.round(w * 0.018);
@@ -4183,7 +4183,7 @@ function refreshCaseBack(t, art) {
   const openBatch = remoteCaseBatchId;
   loadCaseStill(url).then((img) => {
     // The panel may have been closed, or another title opened, while the still
-    // was in flight — and that title's sleeve must not be printed with this
+    // was in flight â€” and that title's sleeve must not be printed with this
     // film's still.
     if (openBatch != null ? remoteCaseBatchId !== openBatch : movieOpenId !== id) return;
     if (!window.__mtvBox || window.__mtvBox.disposed) return;
@@ -4257,7 +4257,7 @@ function openRemoteBatch(b, sourceEl) {
   state.appendChild(sortNode("span", "movie-state-word", remoteJobLabel(b.status)));
   state.appendChild(sortNode("span", "movie-state-pct", Math.round(frac * 100) + "%"));
   slate.appendChild(state);
-  slate.appendChild(sortNode("div", "movie-facts", `${b.doneJobs || 0} / ${b.jobs || 0} files · ${bytes(b.done)}`));
+  slate.appendChild(sortNode("div", "movie-facts", `${b.doneJobs || 0} / ${b.jobs || 0} files Â· ${bytes(b.done)}`));
   body.appendChild(slate);
 
   const sec = sortNode("section", "movie-section");
@@ -4292,7 +4292,7 @@ function openRemoteBatch(b, sourceEl) {
     controls.appendChild(stop);
   }
   if ((Number(b.doneJobs) || 0) > 0 && (Number(b.imported) || 0) < (Number(b.doneJobs) || 0)) {
-    const sort = sortNode("button", "primary-btn remote-case-retry", "Sort into library…");
+    const sort = sortNode("button", "primary-btn remote-case-retry", "Sort into libraryâ€¦");
     sort.type = "button";
     sort.addEventListener("click", () => void openRemoteSort(b));
     controls.appendChild(sort);
@@ -4303,7 +4303,7 @@ function openRemoteBatch(b, sourceEl) {
   const filesSec = sortNode("section", "movie-section");
   filesSec.appendChild(sortNode("h4", null, "Files"));
   const filesList = sortNode("div", "remote-case-files");
-  filesList.appendChild(sortNode("p", "sort-facts", "Reading files…"));
+  filesList.appendChild(sortNode("p", "sort-facts", "Reading filesâ€¦"));
   filesSec.appendChild(filesList);
   body.appendChild(filesSec);
   api("api/remote/jobs").then((data) => {
@@ -4321,7 +4321,7 @@ function openRemoteBatch(b, sourceEl) {
       row.title = job.dest || "";
       row.appendChild(sortNode("span", "remote-case-name", job.title || job.itemId));
       const pct = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
-      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} · ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} · ${pct}%`));
+      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} Â· ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} Â· ${pct}%`));
       filesList.appendChild(row);
     }
   }).catch((err) => {
@@ -4474,7 +4474,7 @@ function movieStatRows(t, d) {
     rows.push(["Added", dateFmt(d.addedDate)]);
     rows.push(["Last active", dateFmt(d.activityDate)]);
   }
-  rows.push(["Location", t.downloadDir || "–"]);
+  rows.push(["Location", t.downloadDir || "â€“"]);
   if (t.labels && t.labels.length) rows.push(["Labels", t.labels.join(", ")]);
   if (t.hashString) rows.push(["Hash", String(t.hashString).slice(0, 16)]);
   return rows;
@@ -4497,7 +4497,7 @@ function fillStats(dl, rows) {
 // had it right; this is the same line, wrong.
 function piecesCap(bits, pieceSize) {
   const have = bits.filter(Boolean).length;
-  return `${have} of ${bits.length} pieces · ${bytes(pieceSize)} each`;
+  return `${have} of ${bits.length} pieces Â· ${bytes(pieceSize)} each`;
 }
 
 // syncPieceStrip re-classes the cells already in the map rather than building
@@ -4517,8 +4517,8 @@ function syncPieceStrip(wrap, bits, maxCells) {
   }
 }
 
-// The arr state can change while the panel is open — a stuck download is
-// re-scanned, an unimported one is taken — so the line is not written once.
+// The arr state can change while the panel is open â€” a stuck download is
+// re-scanned, an unimported one is taken â€” so the line is not written once.
 function syncMovieWarn(box, L, t) {
   const want = t.arr && (t.arr.state === "stuck" || t.arr.state === "unimported")
     ? arrProblemText(t)
@@ -4545,7 +4545,7 @@ function movieContent(t, art, d) {
   // poster on its front, the title six inches high on its face, the synopsis
   // printed across its back. Repeating them here made the panel a second copy
   // of the object next to it and left the turn with nothing to reveal. What is
-  // left is the download's own record — the one thing a sleeve cannot show.
+  // left is the download's own record â€” the one thing a sleeve cannot show.
   const slate = document.createElement("div");
   slate.className = "movie-slate";
 
@@ -4567,15 +4567,15 @@ function movieContent(t, art, d) {
   slate.appendChild(state);
 
   // Score and genre, but not the year. The sleeve already states the year, and
-  // on its own — which is what it is whenever the score and the genres are
-  // missing — it read as a stray number sitting under the state for no reason.
+  // on its own â€” which is what it is whenever the score and the genres are
+  // missing â€” it read as a stray number sitting under the state for no reason.
   const facts = [];
-  if (art && art.rating) facts.push(`${art.rating.toFixed(1)} ★`);
+  if (art && art.rating) facts.push(`${art.rating.toFixed(1)} â˜…`);
   if (art && art.genres) facts.push(...art.genres);
   if (facts.length) {
     const factsEl = document.createElement("div");
     factsEl.className = "movie-facts";
-    factsEl.textContent = facts.join("  ·  ");
+    factsEl.textContent = facts.join("  Â·  ");
     slate.appendChild(factsEl);
   }
   if (isAdmin) {
@@ -4584,7 +4584,7 @@ function movieContent(t, art, d) {
     const idBtn = document.createElement("button");
     idBtn.type = "button";
     idBtn.className = "ghost-btn identify-btn";
-    idBtn.innerHTML = `${icon("search")}<span>Identify…</span>`;
+    idBtn.innerHTML = `${icon("search")}<span>Identifyâ€¦</span>`;
     idBtn.addEventListener("click", () => openIdentify(t.id));
     actions.appendChild(idBtn);
     slate.appendChild(actions);
@@ -4671,7 +4671,7 @@ function movieContent(t, art, d) {
 // The overlay is opened from the list and then sits on top of it, but it is
 // built from one payload. Without this it states whatever the numbers were at
 // the moment the title was opened, which on an active download is a percentage
-// that stops climbing — the one thing on screen that is not true any more.
+// that stops climbing â€” the one thing on screen that is not true any more.
 let movieArt = null;      // artwork for the open title, fetched once
 let movieDetail = null;   // the last api/torrent payload for it
 let movieStamp = "";      // skip the repaint when none of it has moved
@@ -4713,7 +4713,7 @@ function updateMovieLive(t, d) {
 
 // movieLiveStamp is everything the overlay shows, run together. The overlay
 // polls alongside the list and this is what decides whether the repaint is
-// worth doing at all — repainting the case is a canvas and a texture upload.
+// worth doing at all â€” repainting the case is a canvas and a texture upload.
 function movieLiveStamp(t, d) {
   return [
     t.id, t.status, t.percentDone, t.rateDownload, t.rateUpload, t.eta,
@@ -4790,7 +4790,7 @@ function selectAllVisible() {
 function regrabName(t) {
   const art = artCache.get(t.id);
   const raw = (art && art.title) || t.name || "";
-  return raw.length > 46 ? raw.slice(0, 44).trimEnd() + "…" : raw;
+  return raw.length > 46 ? raw.slice(0, 44).trimEnd() + "â€¦" : raw;
 }
 
 // ---- clipboard magnets ----------------------------------------------------
@@ -4952,7 +4952,7 @@ function openRemote() {
   el.remoteBrowse.replaceChildren();
   el.remoteJobs.replaceChildren();
   el.remoteSearch.value = "";
-  remoteMsg("Reading accounts…");
+  remoteMsg("Reading accountsâ€¦");
   renderRemoteBrowse();
   if (!remoteTimer) remoteTimer = setInterval(loadRemoteJobs, 2000);
   void loadRemoteRoot();
@@ -5024,7 +5024,7 @@ async function selectRemoteAccount(id) {
 
 async function loadRemoteViews() {
   if (!remoteState || !remoteState.accountId) return;
-  remoteMsg("Reading libraries…");
+  remoteMsg("Reading librariesâ€¦");
   try {
     const data = await api(`api/remote/views?account=${encodeURIComponent(remoteState.accountId)}`);
     if (!remoteState) return;
@@ -5045,7 +5045,7 @@ async function loadRemoteItems(view) {
   remoteState.series = null;
   remoteState.filter = "";
   el.remoteSearch.value = "";
-  remoteMsg("Reading " + view.name + "…");
+  remoteMsg("Reading " + view.name + "â€¦");
   try {
     const data = await api(`api/remote/items?account=${encodeURIComponent(remoteState.accountId)}&parent=${encodeURIComponent(view.id)}`);
     if (!remoteState) return;
@@ -5070,7 +5070,7 @@ function remoteThumb(item, fallbackId) {
 }
 
 async function queueAllSeasons(series) {
-  remoteMsg("Reading seasons…");
+  remoteMsg("Reading seasonsâ€¦");
   try {
     const data = await api(`api/remote/seasons?account=${encodeURIComponent(remoteState.accountId)}&series=${encodeURIComponent(series.id)}`);
     const ids = [];
@@ -5082,7 +5082,7 @@ async function queueAllSeasons(series) {
       remoteMsg("That series has no downloadable episodes.", true);
       return;
     }
-    await queueRemoteIds(ids, `Queued ${ids.length} episodes…`, `${series.name} — All seasons`, series.id);
+    await queueRemoteIds(ids, `Queued ${ids.length} episodesâ€¦`, `${series.name} â€” All seasons`, series.id);
   } catch (err) {
     remoteMsg(String(err.message || err), true);
   }
@@ -5093,7 +5093,7 @@ async function loadRemoteSeasons(series) {
   remoteState.series = series;
   remoteState.filter = "";
   el.remoteSearch.value = "";
-  remoteMsg("Reading seasons…");
+  remoteMsg("Reading seasonsâ€¦");
   try {
     const data = await api(`api/remote/seasons?account=${encodeURIComponent(remoteState.accountId)}&series=${encodeURIComponent(series.id)}`);
     if (!remoteState) return;
@@ -5124,7 +5124,7 @@ async function queueRemoteIds(ids, label, batchTitle, imageItem, replace) {
 }
 
 async function queueSeason(series, season, replace) {
-  remoteMsg("Reading episodes…");
+  remoteMsg("Reading episodesâ€¦");
   try {
     const data = await api(`api/remote/episodes?account=${encodeURIComponent(remoteState.accountId)}&series=${encodeURIComponent(series.id)}&season=${encodeURIComponent(season.id)}`);
     const ids = (data.items || []).map((e) => e.id);
@@ -5132,15 +5132,15 @@ async function queueSeason(series, season, replace) {
       remoteMsg("That season has no downloadable episodes.", true);
       return;
     }
-    const title = `${series.name} — ${season.name || "Season " + season.indexNumber}`;
-    await queueRemoteIds(ids, `Queuing ${ids.length} episodes…`, title, series.id, replace);
+    const title = `${series.name} â€” ${season.name || "Season " + season.indexNumber}`;
+    await queueRemoteIds(ids, `Queuing ${ids.length} episodesâ€¦`, title, series.id, replace);
   } catch (err) {
     remoteMsg(String(err.message || err), true);
   }
 }
 
 async function queueMovie(item, replace) {
-  await queueRemoteIds([item.id], "Queuing " + item.name + "…", item.name, item.id, replace);
+  await queueRemoteIds([item.id], "Queuing " + item.name + "â€¦", item.name, item.id, replace);
 }
 
 async function loadRemoteJobs() {
@@ -5153,9 +5153,9 @@ async function loadRemoteJobs() {
 
 function remoteSub(parts, localText) {
   const p = remoteNode("p", "remote-sub", "");
-  p.appendChild(document.createTextNode(parts.filter(Boolean).join(" · ")));
+  p.appendChild(document.createTextNode(parts.filter(Boolean).join(" Â· ")));
   if (localText) {
-    p.appendChild(document.createTextNode(" · "));
+    p.appendChild(document.createTextNode(" Â· "));
     p.appendChild(remoteNode("span", "remote-local", localText));
   }
   return p;
@@ -5312,7 +5312,7 @@ function renderRemoteJobs(jobs) {
     fill.style.width = pct + "%";
     bar.appendChild(fill);
     row.appendChild(bar);
-    let sub = `${bytes(job.done)}${job.total ? " / " + bytes(job.total) + ` · ${pct}%` : ""}`;
+    let sub = `${bytes(job.done)}${job.total ? " / " + bytes(job.total) + ` Â· ${pct}%` : ""}`;
     if (job.error) sub = job.error;
     if (job.importError) sub = "Import failed: " + job.importError;
     if (job.imported) sub = "Imported into the library";
@@ -5361,7 +5361,7 @@ function renderRemoteJobs(jobs) {
       const b = remoteNode("button", "primary-btn remote-action", "Import");
       b.type = "button";
       b.addEventListener("click", async () => {
-        remoteMsg("Asking the arr to import…");
+        remoteMsg("Asking the arr to importâ€¦");
         try {
           await api("api/remote/jobs/import", { method: "POST", body: JSON.stringify({ id: job.id }) });
           remoteMsg("Import started.");
@@ -5499,9 +5499,9 @@ async function runFindrr() {
   }
   findrrBusy = true;
   el.findrrSubmit.disabled = true;
-  el.findrrSubmit.textContent = "Searching…";
+  el.findrrSubmit.textContent = "Searchingâ€¦";
   findrrMessage("");
-  el.findrrCount.textContent = "Searching…";
+  el.findrrCount.textContent = "Searchingâ€¦";
   el.findrrResults.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const sk = remoteNode("div", "findrr-row findrr-skeleton");
@@ -5534,7 +5534,7 @@ async function downloadFindrr(item, btn) {
   body.append("url", item.magnet);
   body.append("paused", "false");
   btn.disabled = true;
-  btn.textContent = "Adding…";
+  btn.textContent = "Addingâ€¦";
   try {
     await api("api/torrent/add", { method: "POST", body });
     btn.textContent = "Added";
@@ -5662,7 +5662,7 @@ if (el.remoteOpen) {
       remoteMsg("Server, username and password are required.", true);
       return;
     }
-    remoteMsg("Connecting…");
+    remoteMsg("Connectingâ€¦");
     try {
       const res = await api("api/remote/accounts", { method: "POST", body: JSON.stringify(body) });
       el.remotePass.value = "";
@@ -5723,7 +5723,7 @@ if (el.addOpen) {
     const f = el.addFile.files && el.addFile.files[0];
     if (f) {
       el.addDrop.classList.add("has-file");
-      el.addDropHint.textContent = `${f.name} · ${(f.size / 1024).toFixed(0)} KB`;
+      el.addDropHint.textContent = `${f.name} Â· ${(f.size / 1024).toFixed(0)} KB`;
     }
   });
 
@@ -5756,7 +5756,7 @@ if (el.addOpen) {
       return;
     }
     el.addDrop.classList.add("has-file");
-    el.addDropHint.textContent = `${f.name} · ${(f.size / 1024).toFixed(0)} KB`;
+    el.addDropHint.textContent = `${f.name} Â· ${(f.size / 1024).toFixed(0)} KB`;
   });
 
   el.addForm.addEventListener("submit", async (ev) => {
@@ -5779,7 +5779,7 @@ if (el.addOpen) {
     body.append("paused", el.addStart.checked ? "false" : "true");
 
     el.addSubmit.disabled = true;
-    el.addSubmit.textContent = "Adding…";
+    el.addSubmit.textContent = "Addingâ€¦";
     try {
       const res = await api("api/torrent/add", { method: "POST", body });
       closeAdd();
@@ -5872,7 +5872,7 @@ if (el.arrRegrab) {
     el.arrRegrab.disabled = true;
     const label = el.arrRegrab.querySelector("span:last-child");
     const was = label ? label.textContent : "";
-    if (label) label.textContent = "Searching…";
+    if (label) label.textContent = "Searchingâ€¦";
     try {
       const res = await api("api/arr-regrab", {
         method: "POST",
@@ -5905,7 +5905,7 @@ if (el.arrRefresh) {
     el.arrRefresh.disabled = true;
     const label = el.arrRefresh.querySelector("span:last-child");
     const was = label ? label.textContent : "";
-    if (label) label.textContent = "Scanning…";
+    if (label) label.textContent = "Scanningâ€¦";
     try {
       const res = await api("api/arr-refresh?which=both", { method: "POST" });
       const done = (res && res.refreshed) || [];
@@ -5999,7 +5999,7 @@ async function openSort(id) {
   el.sortApply.disabled = true;
   el.sortApply.textContent = "Sort";
   el.sortCancel.hidden = false;
-  el.sortBody.replaceChildren(sortNode("p", "sort-loading", "Reading the download…"));
+  el.sortBody.replaceChildren(sortNode("p", "sort-loading", "Reading the downloadâ€¦"));
 
   // Poster art is a nicety and must never hold up the dialog.
   api(`api/artwork?id=${encodeURIComponent(id)}`)
@@ -6035,7 +6035,7 @@ async function openRemoteSort(b) {
   el.sortApply.disabled = true;
   el.sortApply.textContent = "Sort";
   el.sortCancel.hidden = false;
-  el.sortBody.replaceChildren(sortNode("p", "sort-loading", "Reading the download…"));
+  el.sortBody.replaceChildren(sortNode("p", "sort-loading", "Reading the downloadâ€¦"));
   await loadSort();
 }
 
@@ -6045,7 +6045,7 @@ async function loadSort() {
   const token = ++sortToken;
   el.sortApply.disabled = true;
   el.sortBody.replaceChildren(
-    sortNode("p", "sort-loading", st.arr ? `Asking ${arrName(st.arr)}…` : "Asking Radarr and Sonarr…")
+    sortNode("p", "sort-loading", st.arr ? `Asking ${arrName(st.arr)}â€¦` : "Asking Radarr and Sonarrâ€¦")
   );
   try {
     const p = await api(st.remoteBatchId ? "api/remote/batches/sort" : "api/torrent/sort", {
@@ -6234,7 +6234,7 @@ function renderSort() {
     );
     if (st.remove && !st.copy) {
       opts.appendChild(
-        sortCheck("…and delete the files it leaves behind", st.deleteData, (v) => {
+        sortCheck("â€¦and delete the files it leaves behind", st.deleteData, (v) => {
           st.deleteData = v;
           renderSort();
         })
@@ -6268,7 +6268,7 @@ function sortMatchCard(st, m) {
   if (m.qualityName) facts.push(m.qualityName);
   if (m.languageNames && m.languageNames.length) facts.push(m.languageNames.join(", "));
   if (m.releaseGroup) facts.push(m.releaseGroup);
-  if (facts.length) card.appendChild(sortNode("p", "sort-facts", facts.join(" · ")));
+  if (facts.length) card.appendChild(sortNode("p", "sort-facts", facts.join(" Â· ")));
 
   if (m.destFolder) {
     card.appendChild(sortDestLine("into", m.destFolder));
@@ -6278,7 +6278,7 @@ function sortMatchCard(st, m) {
   if (m.destExists) {
     const w = sortNode("p", "sort-warn");
     w.appendChild(sortNode("strong", null, "Already there: "));
-    w.appendChild(document.createTextNode(`${m.destExistingName} · ${bytes(m.destExistingSize)}`));
+    w.appendChild(document.createTextNode(`${m.destExistingName} Â· ${bytes(m.destExistingSize)}`));
     card.appendChild(w);
   }
 
@@ -6320,7 +6320,7 @@ async function applySort() {
 
   el.sortApply.disabled = true;
   el.sortCancel.hidden = true;
-  el.sortMsg.textContent = st.copy ? "Copying…" : "Moving…";
+  el.sortMsg.textContent = st.copy ? "Copyingâ€¦" : "Movingâ€¦";
   el.sortMsg.className = "sort-msg";
 
   try {
@@ -6348,7 +6348,7 @@ function renderSortResult(res) {
   const head = sortNode("div", "sort-done");
   head.appendChild(sortNode("p", "sort-done-title", res.summary || "Done."));
   const how = res.engine === "move" ? "moved by mediabridge" : "imported by " + arrName(res.arr);
-  head.appendChild(sortNode("p", "sort-facts", [arrName(res.arr), how].filter(Boolean).join(" · ")));
+  head.appendChild(sortNode("p", "sort-facts", [arrName(res.arr), how].filter(Boolean).join(" Â· ")));
   el.sortBody.appendChild(head);
 
   if (res.moved && res.moved.length) {
@@ -6461,7 +6461,7 @@ async function runIdentifySearch() {
   }
   const token = ++identifyToken;
   el.identifyResults.replaceChildren();
-  el.identifyMsg.textContent = "Searching…";
+  el.identifyMsg.textContent = "Searchingâ€¦";
   el.identifyMsg.className = "sort-msg";
 
   const params = new URLSearchParams({ q: query });
@@ -6509,7 +6509,7 @@ function identifyResultCard(r) {
   const meta = document.createElement("p");
   meta.className = "identify-meta";
   const kind = r.mediaType === "tv" ? "Series" : r.mediaType === "game" ? "Game" : r.mediaType === "software" ? "App" : "Movie";
-  meta.textContent = [r.year || "", kind].filter(Boolean).join(" · ");
+  meta.textContent = [r.year || "", kind].filter(Boolean).join(" Â· ");
   body.appendChild(meta);
   if (r.overview) {
     const p = document.createElement("p");
@@ -6526,7 +6526,7 @@ async function applyIdentify(r) {
   const id = identifyId;
   const remoteId = identifyRemoteId;
   if (!id && !remoteId) return;
-  el.identifyMsg.textContent = "Saving…";
+  el.identifyMsg.textContent = "Savingâ€¦";
   el.identifyMsg.className = "sort-msg";
   try {
     const art = await api("api/artwork/select", {
@@ -6769,7 +6769,7 @@ function renderBulkSort() {
 
   const ready = b.items.filter(bulkReady).length;
   const head = sortNode("div", "bulk-head");
-  head.appendChild(sortNode("p", "bulk-title", b.applying ? "Importing…" : `${ready} of ${b.items.length} ready`));
+  head.appendChild(sortNode("p", "bulk-title", b.applying ? "Importingâ€¦" : `${ready} of ${b.items.length} ready`));
   head.appendChild(sortNode("p", "bulk-sub", "Expand a download to see its files and destination."));
   el.sortBody.appendChild(head);
 
@@ -6788,7 +6788,7 @@ function renderBulkSort() {
       renderBulkSort();
     }, b.copy));
     if (b.remove && !b.copy) {
-      opts.appendChild(sortCheck("…and delete the files it leaves behind", b.deleteData, (v) => {
+      opts.appendChild(sortCheck("â€¦and delete the files it leaves behind", b.deleteData, (v) => {
         b.deleteData = v;
         renderBulkSort();
       }));
@@ -6804,7 +6804,7 @@ function renderBulkSort() {
 
   const count = b.items.filter((i) => i.checked && bulkReady(i)).length;
   el.sortApply.disabled = b.applying || (!b.done && count === 0);
-  el.sortApply.textContent = b.applying ? "Importing…" : b.done ? "Done" : `Import ${count}`;
+  el.sortApply.textContent = b.applying ? "Importingâ€¦" : b.done ? "Done" : `Import ${count}`;
   el.sortCancel.hidden = b.done;
 }
 
@@ -6816,7 +6816,7 @@ function bulkRow(item) {
   const caret = document.createElement("button");
   caret.type = "button";
   caret.className = "bulk-caret";
-  caret.textContent = item.expanded ? "▾" : "▸";
+  caret.textContent = item.expanded ? "â–¾" : "â–¸";
   caret.setAttribute("aria-label", item.expanded ? "Collapse" : "Expand");
   caret.addEventListener("click", () => {
     item.expanded = !item.expanded;
@@ -6843,7 +6843,7 @@ function bulkRow(item) {
   meta.appendChild(sortNode("p", "bulk-name", (item.t && ((art && art.title) || item.t.clean || item.t.name)) || "Unknown"));
   let sub = "";
   if (item.loading) {
-    sub = "Reading the download…";
+    sub = "Reading the downloadâ€¦";
   } else if (item.error) {
     sub = item.error;
   } else if (item.result) {
@@ -6851,9 +6851,9 @@ function bulkRow(item) {
   } else if (item.preview) {
     const p = item.preview;
     const n = (p.matches || []).length;
-    sub = `${arrName(p.arr)} · ${n} file${n === 1 ? "" : "s"}`;
+    sub = `${arrName(p.arr)} Â· ${n} file${n === 1 ? "" : "s"}`;
     const dest = n && p.matches[0].destFolder;
-    if (dest) sub += ` → ${dest}`;
+    if (dest) sub += ` â†’ ${dest}`;
   }
   const subEl = sortNode("p", "bulk-sub", sub);
   if (item.error) subEl.classList.add("error");
@@ -7197,8 +7197,10 @@ function mbSay(text, bad) {
   mbMsg.classList.toggle("bad", !!bad);
 }
 
-function mbPoster(url) {
-  return url ? `<img loading="lazy" src="${mbEscape(url)}" alt="">` : "";
+function mbPoster(url, title) {
+  if (url) return `<img loading="lazy" src="${mbEscape(url)}" alt="">`;
+  const letter = String(title || "?").trim().charAt(0).toUpperCase() || "?";
+  return `<span class="rr-poster" aria-hidden="true">${mbEscape(letter)}</span>`;
 }
 
 function mbSeasons(type) {
@@ -7245,7 +7247,7 @@ function mbRenderTabs() {
 async function mbLoad() {
   if (!mbBody) return;
   mbSay("");
-  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  mbBody.innerHTML = `<p class="rr-empty">Loadingâ€¦</p>`;
   try {
     if (mbLib.tab === "library") await mbRenderLibrary();
     else if (mbLib.tab === "wanted") await mbRenderWanted();
@@ -7265,17 +7267,17 @@ function mbCatalogRows(items) {
         ? `<span class="rr-badge ok">available</span>`
         : `<span class="rr-badge warn">missing</span>`;
       const sub = item.mediaType === "tv"
-        ? `${item.year || ""} · ${(item.missingSeasons || []).length ? "missing S" + item.missingSeasons.join(", S") : "complete"}`
-        : `${item.year || ""}${item.fileQuality ? " · q" + item.fileQuality : ""}`;
+        ? `${item.year || ""} Â· ${(item.missingSeasons || []).length ? "missing S" + item.missingSeasons.join(", S") : "complete"}`
+        : `${item.year || ""}${item.fileQuality ? " Â· q" + item.fileQuality : ""}`;
       const actions = isAdmin
         ? `<button type="button" class="ghost-btn" data-rr-act="search" data-id="${mbEscape(item.id)}">Search</button>
            <button type="button" class="ghost-btn" data-rr-act="remove" data-id="${mbEscape(item.id)}">Remove</button>`
         : "";
       return `<div class="rr-row">
-        ${mbPoster(item.poster)}
+        ${mbPoster(item.poster, item.title)}
         <div class="rr-row-main">
           <div class="rr-row-title">${mbEscape(item.title)}${badge}</div>
-          <div class="rr-row-sub">${mbEscape(sub)}${item.monitored ? "" : " · unmonitored"}</div>
+          <div class="rr-row-sub">${mbEscape(sub)}${item.monitored ? "" : " Â· unmonitored"}</div>
         </div>
         <div class="rr-row-actions">${actions}</div>
       </div>`;
@@ -7293,10 +7295,10 @@ function mbLookupCards(items) {
       else if (isAdmin) action = `<button type="button" class="primary-btn" data-rr-act="add" data-id="${mbEscape(id)}" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Add</button>`;
       const request = res.catalogId ? "" : `<button type="button" class="ghost-btn" data-rr-act="request" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Request</button>`;
       return `<div class="rr-item">
-        ${mbPoster(res.poster)}
+        ${mbPoster(res.poster, res.title)}
         <div class="rr-item-body">
           <div class="rr-item-title">${mbEscape(res.title)}</div>
-          <div class="rr-item-sub">${mbEscape((res.mediaType === "tv" ? "TV" : "Movie") + (res.year ? " · " + res.year : ""))}</div>
+          <div class="rr-item-sub">${mbEscape((res.mediaType === "tv" ? "TV" : "Movie") + (res.year ? " Â· " + res.year : ""))}</div>
           <div class="rr-item-actions">${action}${request}</div>
         </div>
       </div>`;
@@ -7314,7 +7316,7 @@ async function mbRenderLibrary() {
       <button type="button" id="rr-lookup-go" class="primary-btn">Search</button>
     </div>
     <div id="rr-lookup"></div>
-    <p class="findrr-sub" style="margin:14px 0 8px">Catalog · ${mbLib.catalog.length}</p>
+    <p class="findrr-sub" style="margin:14px 0 8px">Catalog Â· ${mbLib.catalog.length}</p>
     <div id="rr-catalog">${mbCatalogRows(mbLib.catalog)}</div>`;
   const input = document.getElementById("rr-query");
   const go = () => mbLookup(input.value);
@@ -7330,7 +7332,7 @@ async function mbLookup(query) {
   if (!target) return;
   query = String(query || "").trim();
   if (!query) { target.innerHTML = ""; return; }
-  target.innerHTML = `<p class="rr-empty">Searching…</p>`;
+  target.innerHTML = `<p class="rr-empty">Searchingâ€¦</p>`;
   try {
     const data = await api("api/rr/lookup?q=" + encodeURIComponent(query));
     mbLib.lookup = data.results || [];
@@ -7348,16 +7350,16 @@ async function mbRenderWanted() {
   mbBody.innerHTML = items
     .map((item) => {
       const detail = item.mediaType === "tv"
-        ? `missing S${(item.missingSeasons || []).join(", S")} · ${item.missingEpisodes || 0} episodes`
+        ? `missing S${(item.missingSeasons || []).join(", S")} Â· ${item.missingEpisodes || 0} episodes`
         : "movie missing";
       const action = isAdmin
         ? `<button type="button" class="ghost-btn" data-rr-act="search" data-id="${mbEscape(item.id)}">Search now</button>`
         : "";
       return `<div class="rr-row">
-        ${mbPoster(item.poster)}
+        ${mbPoster(item.poster, item.title)}
         <div class="rr-row-main">
           <div class="rr-row-title">${mbEscape(item.title)}</div>
-          <div class="rr-row-sub">${mbEscape(item.year + " · " + detail)}</div>
+          <div class="rr-row-sub">${mbEscape(item.year + " Â· " + detail)}</div>
         </div>
         <div class="rr-row-actions">${action}</div>
       </div>`;
@@ -7374,10 +7376,10 @@ function mbRequestRows(items) {
            <button type="button" class="ghost-btn" data-rr-act="decline" data-id="${mbEscape(req.id)}">Decline</button>`
         : "";
       return `<div class="rr-row">
-        ${mbPoster(req.poster)}
+        ${mbPoster(req.poster, req.title)}
         <div class="rr-row-main">
           <div class="rr-row-title">${mbEscape(req.title)}</div>
-          <div class="rr-row-sub">${mbEscape(req.userName + " · " + req.status + (req.seasons && req.seasons.length ? " · S" + req.seasons.join(", S") : ""))}</div>
+          <div class="rr-row-sub">${mbEscape(req.userName + " Â· " + req.status + (req.seasons && req.seasons.length ? " Â· S" + req.seasons.join(", S") : ""))}</div>
         </div>
         <div class="rr-row-actions">${actions}</div>
       </div>`;
@@ -7401,7 +7403,7 @@ async function mbRenderDownloads() {
     .map((dl) => `<div class="rr-row">
       <div class="rr-row-main">
         <div class="rr-row-title">${mbEscape(dl.title)}</div>
-        <div class="rr-row-sub">${mbEscape(dl.status + " · " + dl.quality + " · " + dl.indexer + (dl.error ? " · " + dl.error : ""))}</div>
+        <div class="rr-row-sub">${mbEscape(dl.status + " Â· " + dl.quality + " Â· " + dl.indexer + (dl.error ? " Â· " + dl.error : ""))}</div>
       </div>
     </div>`)
     .join("");
@@ -7415,7 +7417,7 @@ async function mbRenderIndexers() {
     .map((ix) => `<div class="rr-row">
       <div class="rr-row-main">
         <div class="rr-row-title">${mbEscape(ix.name)}<span class="rr-badge ${ix.enabled ? "ok" : ""}">${ix.enabled ? "on" : "off"}</span></div>
-        <div class="rr-row-sub">${mbEscape(ix.kind + (ix.url ? " · " + ix.url : ""))}</div>
+        <div class="rr-row-sub">${mbEscape(ix.kind + (ix.url ? " Â· " + ix.url : ""))}</div>
       </div>
       <div class="rr-row-actions">${isAdmin ? `<button type="button" class="ghost-btn" data-rr-act="unindex" data-id="${mbEscape(ix.id)}">Remove</button>` : ""}</div>
     </div>`)
@@ -7519,3 +7521,4 @@ if (mbBody) {
     if (ev.key === "Escape" && mbView && !mbView.hidden) mbClose();
   });
 }
+

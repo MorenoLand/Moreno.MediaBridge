@@ -380,8 +380,15 @@ func Run() {
 	go func() {
 		downloads := time.NewTicker(time.Minute)
 		search := time.NewTicker(5 * time.Minute)
+		first := time.NewTimer(90 * time.Second)
 		defer downloads.Stop()
 		defer search.Stop()
+		defer first.Stop()
+		runSearch := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			srv.rrAutoSearch(ctx)
+			cancel()
+		}
 		for {
 			select {
 			case <-downloads.C:
@@ -389,10 +396,10 @@ func Run() {
 				srv.processNativeDownloads(ctx)
 				srv.refreshRequestAvailability(ctx)
 				cancel()
+			case <-first.C:
+				runSearch()
 			case <-search.C:
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-				srv.rrAutoSearch(ctx)
-				cancel()
+				runSearch()
 			case <-stopSweeper:
 				return
 			}
