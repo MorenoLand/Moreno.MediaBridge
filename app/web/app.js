@@ -5257,7 +5257,7 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
       const size = season.size ? bytes(season.size) : "";
       const seasonBits = [season.indexNumber ? `Season ${season.indexNumber}` : "Season", remoteState.series.name, size].filter(Boolean);
-      const localText = season.local ? `In library ${bytes(season.localSize)}` : "";
+      const localText = season.local ? (season.localSize ? `In library ${bytes(season.localSize)}` : "In library") : "";
       meta.appendChild(remoteSub(seasonBits, localText));
       row.appendChild(meta);
       const replace = !!season.local;
@@ -5284,7 +5284,7 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
       const type = item.type === "Series" ? "Series" : "Movie";
       const size = item.size ? bytes(item.size) : "";
-      const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
+      const localText = item.local ? (item.localSize ? `In library ${bytes(item.localSize)}` : "In library") : "";
       meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
       const tmdbID = parseInt((item.providerIds && item.providerIds.Tmdb) || "0", 10);

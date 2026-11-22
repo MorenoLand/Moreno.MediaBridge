@@ -56,14 +56,14 @@ func (s *server) localLibraryFor(ctx context.Context, sess Session) *localLibrar
 	}
 	key := sess.JellyfinUserID
 	localMu.Lock()
-	if hit, ok := localCache[key]; ok && hit.token == token && time.Since(hit.at) < 3*time.Minute {
+	if hit, ok := localCache[key]; ok && hit.token == token && time.Since(hit.at) < 10*time.Minute {
 		localMu.Unlock()
 		return hit
 	}
 	localMu.Unlock()
 
 	u := strings.TrimRight(s.cfg.Jellyfin.URL, "/") + "/Users/" + url.PathEscape(sess.JellyfinUserID) +
-		"/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=ProviderIds,MediaSources,SeriesId,SeasonId&Limit=10000&EnableTotalRecordCount=false"
+		"/Items?Recursive=true&IncludeItemTypes=Movie,Series,Episode&Fields=ProviderIds,SeriesId,SeasonId&Limit=10000&EnableTotalRecordCount=false"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil
