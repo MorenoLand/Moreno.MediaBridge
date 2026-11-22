@@ -115,7 +115,8 @@ type LibraryConfig struct {
 	// Mode picks the sorter: "auto" uses Radarr/Sonarr when configured and
 	// otherwise the paths below, "local" always uses the paths, "arr" always
 	// asks the arrs.
-	Mode string `json:"mode"`
+	Mode            string   `json:"mode"`
+	RecentSortRoots []string `json:"recentSortRoots,omitempty"`
 }
 
 // TorrentioConfig points at the Torrentio scraper. APIKey is required when

@@ -463,6 +463,7 @@ func Run() {
 	mux.HandleFunc("/api/session-settings", srv.handleSessionSettings)
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
 	mux.HandleFunc("/api/fs/list", srv.handleFSList)
+	mux.HandleFunc("/api/fs/recent", srv.handleFSRecent)
 	mux.HandleFunc("/api/health", srv.handleHealth)
 	mux.HandleFunc("/api/rr/lookup", srv.handleRRLookup)
 	mux.HandleFunc("/api/rr/discover", srv.handleRRDiscover)
@@ -1492,6 +1493,9 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 
 	var res SortResult
 	res, err = s.sortApply(ctx, details, req)
+	if err == nil && req.DestRoot != "" {
+		s.rememberSortRoot(req.DestRoot)
+	}
 	status := http.StatusOK
 	if err != nil {
 		status = http.StatusBadRequest

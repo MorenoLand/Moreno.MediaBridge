@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -201,6 +202,23 @@ func TestRRIndexerImport(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("imported indexer missing")
+	}
+}
+
+func TestFSRecentPersists(t *testing.T) {
+	srv, cookies := testHandlerServer(t, true)
+	srv.configFile = t.TempDir() + "/config.json"
+	dir := t.TempDir()
+	body := `{"path":` + strconv.Quote(dir) + `}`
+	req := httptest.NewRequest(http.MethodPost, "/api/fs/recent", strings.NewReader(body))
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleFSRecent(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("recent: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(srv.cfg.Library.RecentSortRoots) != 1 || srv.cfg.Library.RecentSortRoots[0] != dir {
+		t.Fatalf("recent roots %v", srv.cfg.Library.RecentSortRoots)
 	}
 }
 

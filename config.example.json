@@ -42,7 +42,8 @@
     "library":  {
                     "movies":  "",
                     "tv":  "",
-                    "mode":  "auto"
+                    "mode":  "auto",
+                    "recentSortRoots":  []
                 },
     "rr":  {
                "autoSearch":  false,

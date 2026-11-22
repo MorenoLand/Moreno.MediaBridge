@@ -324,6 +324,9 @@ func (s *server) handleRemoteSortApply(w http.ResponseWriter, r *http.Request) {
 	req.RemoveTorrent = false
 	req.DeleteData = false
 	res, err := s.sortApply(ctx, details, req)
+	if err == nil && req.DestRoot != "" {
+		s.rememberSortRoot(req.DestRoot)
+	}
 	if err != nil {
 		res.Error = err.Error()
 		res.Warnings = append(res.Warnings, err.Error())

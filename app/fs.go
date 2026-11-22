@@ -48,7 +48,7 @@ func (s *server) handleFSList(w http.ResponseWriter, r *http.Request) {
 
 	path := strings.TrimSpace(r.URL.Query().Get("path"))
 	if path == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"path": "", "parent": "", "dirs": []fsEntry{}, "roots": roots})
+		writeJSON(w, http.StatusOK, map[string]any{"path": "", "parent": "", "dirs": []fsEntry{}, "roots": roots, "recent": s.cfg.Library.RecentSortRoots})
 		return
 	}
 	path = filepath.Clean(path)
@@ -83,5 +83,33 @@ func (s *server) handleFSList(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"path": path, "parent": parent, "dirs": dirs, "roots": roots,
+		"recent": s.cfg.Library.RecentSortRoots,
 	})
+}
+
+func (s *server) handleFSRecent(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		Path string `json:"path"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	path := strings.TrimSpace(body.Path)
+	if path == "" || !filepath.IsAbs(path) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "path must be absolute"})
+		return
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "folder not found"})
+		return
+	}
+	s.rememberSortRoot(path)
+	writeJSON(w, http.StatusOK, map[string]any{"recent": s.cfg.Library.RecentSortRoots})
 }

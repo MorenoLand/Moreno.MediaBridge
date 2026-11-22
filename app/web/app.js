@@ -6189,22 +6189,15 @@ function sortNode(tag, cls, text) {
 
 let browsePickCallback = null;
 let browseCurrentPath = "";
+let browseRecentCache = [];
 
-function browseRecentRoots() {
-  try {
-    const list = JSON.parse(localStorage.getItem("mediabridge.sortRoots") || "[]");
-    return Array.isArray(list) ? list.filter((item) => typeof item === "string" && item) : [];
-  } catch {
-    return [];
-  }
-}
-
-function rememberSortRoot(path) {
+async function rememberSortRoot(path) {
   path = String(path || "").trim();
   if (!path) return;
+  browseRecentCache = [path, ...browseRecentCache.filter((item) => item !== path)].slice(0, 8);
   try {
-    const list = [path, ...browseRecentRoots().filter((item) => item !== path)].slice(0, 8);
-    localStorage.setItem("mediabridge.sortRoots", JSON.stringify(list));
+    const data = await api("api/fs/recent", { method: "POST", body: JSON.stringify({ path }) });
+    if (data && Array.isArray(data.recent)) browseRecentCache = data.recent;
   } catch {}
 }
 
@@ -6228,9 +6221,10 @@ async function loadBrowseDir(path) {
     el.browsePath.value = browseCurrentPath;
     el.browsePick.disabled = !browseCurrentPath;
     el.browseRoots.replaceChildren();
+    if (Array.isArray(data.recent)) browseRecentCache = data.recent;
     const seen = new Set();
     const roots = [
-      ...browseRecentRoots().map((path) => ({ name: path, path, recent: true })),
+      ...browseRecentCache.map((path) => ({ name: path, path, recent: true })),
       ...(data.roots || []),
     ];
     for (const root of roots) {
@@ -6738,7 +6732,7 @@ async function applySort() {
   if (!st || !st.preview || st.done) return;
   const plan = sortPlan(st);
   if (!plan.selected.length) return;
-  if (st.destRoot) rememberSortRoot(st.destRoot);
+  if (st.destRoot) void rememberSortRoot(st.destRoot);
 
   const body = {
     torrentId: st.remoteBatchId ? 0 : st.id,

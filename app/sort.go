@@ -828,6 +828,24 @@ func localSortPreview(td TorrentDetails, lib LibraryConfig) (SortPreview, error)
 	return preview, nil
 }
 
+func (s *server) rememberSortRoot(path string) {
+	path = strings.TrimSpace(path)
+	if path == "" || !filepath.IsAbs(path) {
+		return
+	}
+	path = filepath.Clean(path)
+	roots := []string{path}
+	for _, old := range s.cfg.Library.RecentSortRoots {
+		if filepath.Clean(old) != path && len(roots) < 8 {
+			roots = append(roots, old)
+		}
+	}
+	s.cfg.Library.RecentSortRoots = roots
+	if s.configFile != "" {
+		_ = saveJSON(s.configFile, s.cfg)
+	}
+}
+
 func remapSortRoot(preview *SortPreview, lib LibraryConfig, root string) error {
 	root = filepath.Clean(strings.TrimSpace(root))
 	if root == "." || !filepath.IsAbs(root) {
