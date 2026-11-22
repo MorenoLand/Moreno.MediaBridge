@@ -493,7 +493,9 @@ func (c *TransmissionClient) EnforceNoSeeding(ctx context.Context) (int, error) 
 
 	var ids []int64
 	for _, t := range wrapper.Torrents {
-		if t.Status == 6 || (t.Status == 4 && t.PercentDone >= 1) {
+		// 5 is queued-to-seed and 6 is seeding; a finished torrent still in
+		// the download queue (4) is stopped too.
+		if t.Status == 5 || t.Status == 6 || (t.Status == 4 && t.PercentDone >= 1) {
 			ids = append(ids, t.ID)
 		}
 	}

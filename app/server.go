@@ -62,6 +62,9 @@ type server struct {
 	txFailures     int
 	txLastError    string
 
+	seedingSweepMu sync.Mutex
+	seedingSweepAt time.Time
+
 	sessionMu         sync.Mutex
 	sessionCached     any
 	sessionAt         time.Time
@@ -121,6 +124,35 @@ func (s *server) torrentsCacheAge() time.Duration {
 
 func (s *server) localSortConfigured() bool {
 	return strings.TrimSpace(s.cfg.Library.Movies) != "" || strings.TrimSpace(s.cfg.Library.TV) != ""
+}
+
+// enforceSeedingPolicy keeps uploads and seeding off while
+// transmission.seeding is disabled. A forced call runs immediately; the
+// throttled background call catches torrents finishing on their own.
+func (s *server) enforceSeedingPolicy(force bool) {
+	if s.cfg.Transmission.Seeding {
+		return
+	}
+	if !force {
+		s.seedingSweepMu.Lock()
+		due := time.Since(s.seedingSweepAt) >= time.Minute
+		if due {
+			s.seedingSweepAt = time.Now()
+		}
+		s.seedingSweepMu.Unlock()
+		if !due {
+			return
+		}
+	}
+	go func() {
+		runCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if n, err := s.transmission.EnforceNoSeeding(runCtx); err != nil {
+			log.Printf("seeding enforcement: %v", err)
+		} else if n > 0 {
+			infoLog.Printf("seeding enforcement stopped %d torrent(s)", n)
+		}
+	}()
 }
 
 func (s *server) useLocalSort() bool {
@@ -263,6 +295,7 @@ func Run() {
 			srv.remoteJobs.Cancel(job.ID)
 		}
 	}
+	srv.enforceSeedingPolicy(true)
 
 	// Daemon RPC credentials from config let polling work with auth enabled
 	// before anyone has signed in.
@@ -715,6 +748,7 @@ func (s *server) handleTorrents(w http.ResponseWriter, r *http.Request) {
 func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, 25*time.Second)
 	defer cancel()
+	s.enforceSeedingPolicy(false)
 
 	torrents := s.torrentsCache()
 	backoffUntil, lastErr := s.txState()
@@ -985,6 +1019,9 @@ func (s *server) handleTorrentAction(w http.ResponseWriter, r *http.Request) {
 	}
 
 	s.invalidateTorrentsCache()
+	if action == "resume" || action == "force-start" {
+		s.enforceSeedingPolicy(true)
+	}
 	payload, err := s.torrentsPayload(r.Context())
 	if err != nil {
 		log.Printf("torrent-get after action: %v", err)
@@ -1105,6 +1142,7 @@ func (s *server) handleTorrentAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	infoLog.Printf("torrent-add: %s id=%d duplicate=%v", res.Name, res.ID, res.Duplicate)
 	s.invalidateTorrentsCache()
+	s.enforceSeedingPolicy(true)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"added": res.Added, "duplicate": res.Duplicate,
 		"id": res.ID, "name": res.Name, "message": msg,
