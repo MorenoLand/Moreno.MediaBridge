@@ -33,6 +33,7 @@ const el = {
   cardSort: $("card-sort"),
   cardSortKey: $("card-sort-key"),
   cardSortDir: $("card-sort-dir"),
+  groupSeriesBtn: $("group-series-btn"),
   copyList: $("copy-list"),
   copyListCount: $("copy-list-count"),
   resizer: $("resizer"),
@@ -2657,6 +2658,10 @@ async function importRemoteBatch(b) {
 }
 function renderCards(rows, batches) {
   if (view !== "cards") return;
+  if (prefGet("group-series") === "on") {
+    renderGroupCards(rows, batches);
+    return;
+  }
   // Stable order: table sorts carry over, otherwise alphabetical. The raw
   // server order shuffles as transfer rates change, which is maddening here.
   const ordered = sortKey
@@ -2706,6 +2711,148 @@ function renderCards(rows, batches) {
   for (const t of ordered) {
     if (!artCache.has(t.id)) void fetchArt(t.id, t.name);
     else if (needsArtRetry(t)) void fetchArt(t.id, t.name, true);
+  }
+}
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function seriesKeyOf(t) {
+  const name = String(t.name || "");
+  let m = /^(.*?)[.\s_-]+S\d{1,3}(?:E\d{1,4})?\b/i.exec(name);
+  if (!m) m = /^(.*?)[.\s_-]+S\d{1,3}\b/i.exec(name);
+  if (!m) return "";
+  return m[1].replace(/[._]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+function renderGroupCards(rows, batches) {
+  lastVisible = rows;
+  const groups = [];
+  const index = new Map();
+  const singles = [];
+  for (const t of rows) {
+    const key = seriesKeyOf(t);
+    if (!key) {
+      singles.push(t);
+      continue;
+    }
+    let g = index.get(key);
+    if (!g) {
+      g = { key, members: [] };
+      index.set(key, g);
+      groups.push(g);
+    }
+    g.members.push(t);
+  }
+  el.cards.replaceChildren();
+  const fragment = document.createDocumentFragment();
+  const torrentCard = (t) => {
+    let card = cardPool.get(t.id);
+    if (!card) {
+      card = cardFor(t);
+      cardPool.set(t.id, card);
+    }
+    return card;
+  };
+  for (const t of singles) fragment.appendChild(torrentCard(t));
+  for (const g of groups) {
+    if (g.members.length === 1) {
+      fragment.appendChild(torrentCard(g.members[0]));
+      continue;
+    }
+    const first = g.members[0];
+    const art = artCache.get(first.id) || null;
+    const card = document.createElement("div");
+    card.className = "card group-card";
+    const poster = document.createElement("div");
+    poster.className = "card-poster";
+    if (art && art.poster) {
+      poster.style.backgroundImage = `url("${art.poster}")`;
+      poster.classList.add("has-art");
+    } else {
+      const fb = document.createElement("div");
+      fb.className = "card-fallback";
+      fb.textContent = "?";
+      poster.appendChild(fb);
+    }
+    card.appendChild(poster);
+    const badge = document.createElement("span");
+    badge.className = "card-type tv";
+    badge.textContent = "SERIES";
+    card.appendChild(badge);
+    const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
+    seasonNumbers.sort((a, b) => a - b);
+    const season = document.createElement("span");
+    season.className = "card-season";
+    if (seasonNumbers.length) {
+      season.textContent = seasonNumbers[0] === seasonNumbers[seasonNumbers.length - 1]
+        ? `S${pad2(seasonNumbers[0])}`
+        : `S${pad2(seasonNumbers[0])}-S${pad2(seasonNumbers[seasonNumbers.length - 1])}`;
+    } else {
+      season.hidden = true;
+    }
+    card.appendChild(season);
+    const shade = document.createElement("div");
+    shade.className = "card-shade";
+    const title = (art && art.title) || g.key.replace(/\b\w/g, (c) => c.toUpperCase());
+    const nm = document.createElement("div");
+    nm.className = "card-name";
+    nm.textContent = title;
+    shade.appendChild(nm);
+    const active = g.members.filter((m) => transferring(m)).length;
+    const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
+    const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
+    const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} · ${active ? `${active} active · ` : ""}${bytes(total)}`;
+    const metaEl = document.createElement("div");
+    metaEl.className = "card-meta";
+    metaEl.textContent = label;
+    shade.appendChild(metaEl);
+    const bar = document.createElement("div");
+    bar.className = "card-bar";
+    const fill = document.createElement("div");
+    fill.className = "card-bar-fill";
+    fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+    bar.appendChild(fill);
+    shade.appendChild(bar);
+    card.appendChild(shade);
+    const ids = g.members.map((m) => m.id);
+    const allSelected = ids.every((id) => selected.has(id));
+    card.classList.toggle("selected", allSelected);
+    card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
+    card.addEventListener("click", () => {
+      if (allSelected) return;
+      selected.clear();
+      ids.forEach((id) => selected.add(id));
+      anchorId = ids[0];
+      focusId = ids[0];
+      renderCached();
+    });
+    card.addEventListener("dblclick", (ev) => {
+      ev.preventDefault();
+      openMovie(first.id, card.querySelector(".card-poster") || card);
+    });
+    card.addEventListener("contextmenu", (ev) => {
+      ev.preventDefault();
+      selected.clear();
+      ids.forEach((id) => selected.add(id));
+      anchorId = ids[0];
+      focusId = ids[0];
+      renderCached();
+      openMenu(ev.clientX, ev.clientY);
+    });
+    fragment.appendChild(card);
+  }
+  el.cards.replaceChildren(fragment);
+  renderRemoteBatches(batches || []);
+  if (el.cardsEmpty) {
+    el.cardsEmpty.remove();
+    el.cardsEmpty = null;
+  }
+  cardDiag();
+  for (const g of groups) {
+    const t = g.members[0];
+    if (!artCache.has(t.id)) void fetchArt(t.id, t.name);
   }
 }
 
@@ -5403,6 +5550,23 @@ if (el.findrrOpen) {
   });
 }
 
+if (el.groupSeriesBtn) {
+  const applyGroupState = () => {
+    const on = prefGet("group-series") === "on";
+    el.groupSeriesBtn.classList.toggle("on", on);
+    el.groupSeriesBtn.setAttribute("aria-pressed", String(on));
+  };
+  applyGroupState();
+  el.groupSeriesBtn.addEventListener("click", () => {
+    const on = prefGet("group-series") === "on" ? "off" : "on";
+    prefSet("group-series", on);
+    applyGroupState();
+    cardPool.forEach((c) => c.remove());
+    cardPool.clear();
+    renderCached();
+  });
+}
+
 if (el.remoteOpen) {
   el.remoteOpen.addEventListener("click", openRemote);
   el.remoteClose.addEventListener("click", closeRemote);
@@ -5732,6 +5896,7 @@ let sortToken = 0;
 function arrName(name) {
   if (name === "radarr") return "Radarr";
   if (name === "sonarr") return "Sonarr";
+  if (name === "local") return "MediaBridge";
   return name || "the arr";
 }
 
@@ -5864,7 +6029,8 @@ function sortPlan(st) {
   const selected = (p.matches || []).filter((m) => st.videoSel.has(m.path));
   const blocked = selected.filter((m) => !m.matched || m.blocked || !m.destFolder);
   const exists = selected.filter((m) => m.destExists);
-  return { selected, blocked, exists, engine: blocked.length || st.override ? "move" : "arr" };
+  const local = p.arr === "local";
+  return { selected, blocked, exists, engine: local || blocked.length || st.override ? "move" : "arr" };
 }
 
 function sortRejection(m) {
@@ -5874,10 +6040,17 @@ function sortRejection(m) {
 
 function sortVerdict(st, plan) {
   const p = st.preview;
-  const who = arrName(p.arr);
+  const local = p.arr === "local";
+  const who = local ? "MediaBridge" : arrName(p.arr);
   if (!plan.selected.length) return "Choose at least one video file to sort.";
   if (st.override) {
-    return `mtview will replace the file already there, then ask ${who} to re-scan.`;
+    return local
+      ? "MediaBridge will replace the file already there."
+      : `mtview will replace the file already there, then ask ${who} to re-scan.`;
+  }
+  if (local) {
+    if (plan.exists.length) return "A file is already at the destination; enable replace to overwrite it.";
+    return "MediaBridge will rename the file and move it into your library.";
   }
   if (plan.blocked.length) {
     const m = plan.blocked[0];
@@ -5907,7 +6080,7 @@ function renderSort() {
   meta.appendChild(sortNode("p", "sort-path", p.folder || "the folder could not be found on disk"));
   head.appendChild(meta);
 
-  if (p.arr) {
+  if (p.arr && p.arr !== "local") {
     const sw = sortNode("div", "sort-arr");
     for (const name of ["radarr", "sonarr"]) {
       const b = sortNode("button", "sort-arr-btn" + (st.arr === name ? " on" : ""), arrName(name));
