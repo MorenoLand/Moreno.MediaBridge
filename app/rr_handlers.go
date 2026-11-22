@@ -405,6 +405,16 @@ func (s *server) handleRRReleases(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	if s.cfg.RR.BlockAdult {
+		kept := releases[:0]
+		for _, rel := range releases {
+			if looksAdult(rel.Title, rel.Category) {
+				continue
+			}
+			kept = append(kept, rel)
+		}
+		releases = kept
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"releases": releases, "errors": errs})
 }
 
