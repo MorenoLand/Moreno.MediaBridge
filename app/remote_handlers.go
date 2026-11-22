@@ -131,7 +131,8 @@ func (s *server) handleRemoteViews(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) handleRemoteItems(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.remoteAdmin(w, r); !ok {
+	sess, ok := s.remoteAdmin(w, r)
+	if !ok {
 		return
 	}
 	acc, ok := s.remoteAccount(w, r)
@@ -150,11 +151,13 @@ func (s *server) handleRemoteItems(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
+	s.annotateLocalItems(ctx, sess, items)
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *server) handleRemoteSeasons(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.remoteAdmin(w, r); !ok {
+	sess, ok := s.remoteAdmin(w, r)
+	if !ok {
 		return
 	}
 	acc, ok := s.remoteAccount(w, r)
@@ -173,11 +176,15 @@ func (s *server) handleRemoteSeasons(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
+	if seriesItem, seriesErr := remoteItemByID(ctx, acc, series); seriesErr == nil {
+		s.annotateLocalSeasons(ctx, sess, seriesItem, items)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
 func (s *server) handleRemoteEpisodes(w http.ResponseWriter, r *http.Request) {
-	if _, ok := s.remoteAdmin(w, r); !ok {
+	sess, ok := s.remoteAdmin(w, r)
+	if !ok {
 		return
 	}
 	acc, ok := s.remoteAccount(w, r)
@@ -196,6 +203,9 @@ func (s *server) handleRemoteEpisodes(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
+	}
+	if seriesItem, seriesErr := remoteItemByID(ctx, acc, series); seriesErr == nil {
+		s.annotateLocalEpisodes(ctx, sess, seriesItem, items)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
@@ -271,7 +281,7 @@ func (s *server) handleRemoteSort(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	preview, err := s.arrs.SortPreview(ctx, details, req.Arr)
+	preview, err := s.sortPreview(ctx, details, req.Arr)
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
@@ -306,7 +316,7 @@ func (s *server) handleRemoteSortApply(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	req.RemoveTorrent = false
 	req.DeleteData = false
-	res, err := s.arrs.SortApply(ctx, details, req)
+	res, err := s.sortApply(ctx, details, req)
 	if err != nil {
 		res.Error = err.Error()
 		res.Warnings = append(res.Warnings, err.Error())
@@ -441,6 +451,7 @@ func (s *server) handleRemoteJobs(w http.ResponseWriter, r *http.Request) {
 			BatchTitle string   `json:"batchTitle"`
 			ImageItem  string   `json:"imageItem"`
 			ItemIDs    []string `json:"itemIds"`
+			Replace    bool     `json:"replace"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&req); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -509,7 +520,7 @@ func (s *server) handleRemoteJobs(w http.ResponseWriter, r *http.Request) {
 				ready = append(ready, item)
 			}
 		}
-		jobs := s.remoteJobs.StartBatch(acc, ready, root, req.BatchTitle, req.ImageItem)
+		jobs := s.remoteJobs.StartBatch(acc, ready, root, req.BatchTitle, req.ImageItem, req.Replace)
 		infoLog.Printf("remote queue account=%s jobs=%d failed=%d", acc.ID, len(jobs), len(failures))
 		writeJSON(w, http.StatusOK, map[string]any{"jobs": jobs, "errors": failures, "batches": s.remoteJobs.Batches()})
 	default:

@@ -1,10 +1,11 @@
-{
+﻿{
     "listen":  "127.0.0.1:8788",
     "jellyfin":  {
                      "url":  "http://127.0.0.1:8096",
                      "clientName":  "MediaBridge",
                      "deviceName":  "Server",
-                     "deviceId":  "moreno-mediabridge"
+                     "deviceId":  "moreno-mediabridge",
+                     "apiKey":  ""
                  },
     "transmission":  {
                          "url":  "http://127.0.0.1:9091",
@@ -16,20 +17,25 @@
                          "defaultAuth":  "jelly"
                      },
     "radarr":  {
-                    "host":  "127.0.0.1",
-                    "port":  7878,
-                    "apiKey":  ""
-                },
+                   "host":  "127.0.0.1",
+                   "port":  7878,
+                   "apiKey":  ""
+               },
     "sonarr":  {
-                    "host":  "127.0.0.1",
-                    "port":  8989,
-                    "apiKey":  ""
-                },
+                   "host":  "127.0.0.1",
+                   "port":  8989,
+                   "apiKey":  ""
+               },
     "sessionTTLMinutes":  720,
     "secureCookie":  false,
     "appTitle":  "Transfers",
     "loginBackground":  "",
     "controlsRequireAdmin":  true,
     "rememberMeDays":  30,
-    "backdropRotateMinutes":  5
+    "backdropRotateMinutes":  5,
+    "torrentio":  {
+                      "enabled":  false,
+                      "apiKey":  "",
+                      "baseUrl":  "https://torrentio.strem.fun"
+                  }
 }

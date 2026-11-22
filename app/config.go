@@ -54,6 +54,30 @@ type Config struct {
 	// were never imported. See app/arr.go for the state definitions.
 	Radarr ArrConfig `json:"radarr"`
 	Sonarr ArrConfig `json:"sonarr"`
+	// Torrentio is an optional Torznab endpoint. When enabled, Prowlarr can
+	// add MediaBridge as a Generic Torznab indexer and search every provider
+	// Torrentio scrapes, including sites Prowlarr has no definition for.
+	Torrentio TorrentioConfig `json:"torrentio"`
+	// Library is used when Radarr/Sonarr are absent. Sorted movies go under
+	// Movies, and episodes under TV/Series/Season XX.
+	Library LibraryConfig `json:"library"`
+}
+
+type LibraryConfig struct {
+	Movies string `json:"movies"`
+	TV     string `json:"tv"`
+	// Mode picks the sorter: "auto" uses Radarr/Sonarr when configured and
+	// otherwise the paths below, "local" always uses the paths, "arr" always
+	// asks the arrs.
+	Mode string `json:"mode"`
+}
+
+// TorrentioConfig points at the Torrentio scraper. APIKey is required when
+// Enabled is true; requests without it get a 401.
+type TorrentioConfig struct {
+	Enabled bool   `json:"enabled"`
+	APIKey  string `json:"apiKey"`
+	BaseURL string `json:"baseUrl"`
 }
 
 // ArrConfig points at a Radarr or Sonarr instance. Leave APIKey empty to
@@ -72,6 +96,10 @@ type JellyfinConfig struct {
 	// Jellyfin treats each login as a new device and the dashboard fills up
 	// with orphaned sessions.
 	DeviceID string `json:"deviceId"`
+	// APIKey is optional and only used for local library lookups when the
+	// signed-in session has no Jellyfin token (for example a remembered
+	// session restored after a restart). It is never sent to the browser.
+	APIKey string `json:"apiKey"`
 }
 
 type TransmissionConfig struct {
@@ -138,6 +166,7 @@ func defaultConfig() Config {
 		LogMaxMB:              10,
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
+		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
 	}
 }
 

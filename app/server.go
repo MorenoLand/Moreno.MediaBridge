@@ -119,6 +119,62 @@ func (s *server) torrentsCacheAge() time.Duration {
 	return time.Since(s.torrentsAt)
 }
 
+func (s *server) localSortConfigured() bool {
+	return strings.TrimSpace(s.cfg.Library.Movies) != "" || strings.TrimSpace(s.cfg.Library.TV) != ""
+}
+
+func (s *server) useLocalSort() bool {
+	switch strings.ToLower(strings.TrimSpace(s.cfg.Library.Mode)) {
+	case "local":
+		return true
+	case "arr":
+		return false
+	}
+	return !s.arrs.configured()
+}
+
+func (s *server) sortAvailable() bool {
+	if s.useLocalSort() {
+		return s.localSortConfigured()
+	}
+	return s.arrs.configured()
+}
+
+func (s *server) sortPreview(ctx context.Context, details TorrentDetails, arr string) (SortPreview, error) {
+	if s.useLocalSort() {
+		if !s.localSortConfigured() {
+			return SortPreview{}, errors.New("no library paths configured")
+		}
+		return localSortPreview(details, s.cfg.Library)
+	}
+	if !s.arrs.configured() {
+		return SortPreview{}, errors.New("no Radarr or Sonarr configured")
+	}
+	return s.arrs.SortPreview(ctx, details, arr)
+}
+
+func (s *server) sortApply(ctx context.Context, details TorrentDetails, req SortApplyRequest) (SortResult, error) {
+	if s.useLocalSort() {
+		if !s.localSortConfigured() {
+			return SortResult{}, errors.New("no library paths configured")
+		}
+		return localSortApply(ctx, details, req, s.cfg.Library)
+	}
+	if !s.arrs.configured() {
+		return SortResult{}, errors.New("no Radarr or Sonarr configured")
+	}
+	return s.arrs.SortApply(ctx, details, req)
+}
+
+// invalidateTorrentsCache makes the next poll read Transmission again. Every
+// mutation calls this so a just-added torrent shows up immediately instead of
+// waiting out the ten-second list cache.
+func (s *server) invalidateTorrentsCache() {
+	s.torrentsMu.Lock()
+	s.torrentsAt = time.Time{}
+	s.torrentsMu.Unlock()
+}
+
 func (s *server) torrentsCache() []Torrent {
 	s.torrentsMu.Lock()
 	defer s.torrentsMu.Unlock()
@@ -271,6 +327,10 @@ func Run() {
 	mux.HandleFunc("/api/session-settings", srv.handleSessionSettings)
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
 	mux.HandleFunc("/api/health", srv.handleHealth)
+	if srv.cfg.Torrentio.Enabled {
+		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)
+		mux.HandleFunc("/api/findrr", srv.handleFindrr)
+	}
 
 	httpServer := &http.Server{
 		Addr:              cfg.Listen,
@@ -284,6 +344,9 @@ func Run() {
 	infoLog.Printf("MediaBridge %s listening on http://%s", version, cfg.Listen)
 	infoLog.Printf("  jellyfin     -> %s", cfg.Jellyfin.URL)
 	infoLog.Printf("  transmission -> %s", cfg.Transmission.URL)
+	if cfg.Torrentio.Enabled {
+		infoLog.Printf("  torrentio    -> /torrentio/api")
+	}
 
 	go func() {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -504,9 +567,9 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// The Jellyfin access token is intentionally discarded; it is only needed
-	// to prove the credentials were valid.
-	_, user, err := s.jellyfin.Authenticate(ctx, req.Username, req.Password)
+	// Keep the Jellyfin token in memory so remote browsing can check our own
+	// library without asking for credentials again. It is never persisted.
+	token, user, err := s.jellyfin.Authenticate(ctx, req.Username, req.Password)
 	if err != nil {
 		log.Printf("login failed for %q: %v", req.Username, err)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
@@ -515,6 +578,7 @@ func (s *server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 	persistent := req.Remember && s.cfg.RememberMeDays > 0
 	id, _ := s.sessions.CreateWithMethod(user.Name, user.ID, user.IsAdmin(), s.sessionLifetime(req.Remember), persistent, "jelly")
+	s.sessions.SetJellyfinToken(id, token)
 	setSessionCookie(w, id, s.secureCookie, s.sessionLifetime(req.Remember))
 
 	infoLog.Printf("login ok: %s (admin=%v)", user.Name, user.IsAdmin())
@@ -749,6 +813,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 		"refreshedAt":       time.Now().UTC().Format(time.RFC3339),
 		"session":           session,
 		"remoteBatches":     remoteBatches,
+		"findrr":            s.cfg.Torrentio.Enabled,
 		"transmissionDown":  txErr != nil,
 		"transmissionError": "",
 	}
@@ -919,6 +984,7 @@ func (s *server) handleTorrentAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.invalidateTorrentsCache()
 	payload, err := s.torrentsPayload(r.Context())
 	if err != nil {
 		log.Printf("torrent-get after action: %v", err)
@@ -1038,6 +1104,7 @@ func (s *server) handleTorrentAdd(w http.ResponseWriter, r *http.Request) {
 		msg += " (from " + fileName + ")"
 	}
 	infoLog.Printf("torrent-add: %s id=%d duplicate=%v", res.Name, res.ID, res.Duplicate)
+	s.invalidateTorrentsCache()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"added": res.Added, "duplicate": res.Duplicate,
 		"id": res.ID, "name": res.Name, "message": msg,
@@ -1165,8 +1232,8 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
 		return
 	}
-	if !s.arrs.configured() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr or Sonarr configured"})
+	if !s.sortAvailable() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr, Sonarr, or library paths configured"})
 		return
 	}
 
@@ -1194,7 +1261,8 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
 	}
-	preview, err := s.arrs.SortPreview(ctx, details, req.Arr)
+	var preview SortPreview
+	preview, err = s.sortPreview(ctx, details, req.Arr)
 	if err != nil {
 		log.Printf("sort preview %d: %v", req.ID, err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
@@ -1221,8 +1289,8 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "sorting a download requires a Jellyfin administrator"})
 		return
 	}
-	if !s.arrs.configured() {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr or Sonarr configured"})
+	if !s.sortAvailable() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no Radarr, Sonarr, or library paths configured"})
 		return
 	}
 
@@ -1248,7 +1316,8 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	res, err := s.arrs.SortApply(ctx, details, req)
+	var res SortResult
+	res, err = s.sortApply(ctx, details, req)
 	status := http.StatusOK
 	if err != nil {
 		status = http.StatusBadRequest
@@ -1266,6 +1335,9 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		res.Error = err.Error()
 		res.Warnings = append(res.Warnings, err.Error())
+	}
+	if res.TorrentRemoved {
+		s.invalidateTorrentsCache()
 	}
 
 	if err != nil {
@@ -1596,21 +1668,20 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 	status := map[string]any{
 		"version":      version,
-		"liveSessions": s.sessions.Count(),
 		"jellyfin":     "unknown",
 		"transmission": "unknown",
 	}
 	code := http.StatusOK
 
 	if err := s.jellyfin.Ping(ctx); err != nil {
-		status["jellyfin"] = err.Error()
+		status["jellyfin"] = "unreachable"
 		code = http.StatusServiceUnavailable
 	} else {
 		status["jellyfin"] = "ok"
 	}
 
 	if err := s.transmission.Ping(ctx); err != nil {
-		status["transmission"] = err.Error()
+		status["transmission"] = "unreachable"
 		if code == http.StatusOK {
 			code = http.StatusServiceUnavailable
 		}

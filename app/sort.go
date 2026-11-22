@@ -745,6 +745,123 @@ func (t *ArrTracker) sortClients(labels []string, which string) []*arrClient {
 	return out
 }
 
+// localSortPreview is the no-arr path: names are parsed from the files and
+// written under library.movies / library.tv. It never touches an arr.
+func localSortPreview(td TorrentDetails, lib LibraryConfig) (SortPreview, error) {
+	preview := SortPreview{
+		TorrentID:   td.ID,
+		Name:        td.Name,
+		Hash:        td.HashString,
+		Labels:      td.Labels,
+		PercentDone: td.PercentDone,
+		Arr:         "local",
+	}
+	folder, found := sortFolder(td.DownloadDir, td.Name, td.Files)
+	preview.Folder, preview.FolderFound = folder, found
+	preview.Files = buildSortFiles(td.DownloadDir, td.Files)
+	if td.PercentDone < 1 {
+		preview.Error = sortIncomplete(td.PercentDone).Error()
+		return preview, nil
+	}
+
+	movies := strings.TrimSpace(lib.Movies)
+	tv := strings.TrimSpace(lib.TV)
+	if movies == "" && tv == "" {
+		preview.Error = "no library configured: set library.movies and/or library.tv"
+		return preview, nil
+	}
+	naming := sortNaming{
+		movieFolder: sortDefaultMovieFolder, movieFile: sortDefaultMovieFile,
+		episodeFile: sortDefaultEpisodeFile, seasonFolder: sortDefaultSeasonDir,
+		colonMode: "smart", replaceIllegal: true,
+	}
+	for _, f := range preview.Files {
+		if f.Kind != "video" {
+			continue
+		}
+		parsed := cleanReleaseName(f.Name)
+		m := SortMatch{Path: f.Path, Name: f.Name, Size: f.Size, Matched: true, ReleaseGroup: ""}
+		if parsed.Title == "" {
+			parsed.Title = strings.TrimSuffix(f.Name, filepath.Ext(f.Name))
+		}
+		ext := filepath.Ext(f.Name)
+		if parsed.IsTV {
+			if tv == "" {
+				preview.Error = "library.tv is not configured for " + f.Name
+				return preview, nil
+			}
+			m.MediaType = "episode"
+			m.Title = parsed.Title
+			m.SeasonNumber = parsed.Season
+			label := fmt.Sprintf("S%02d", parsed.Season)
+			if parsed.Episode > 0 {
+				label = fmt.Sprintf("%sE%02d", label, parsed.Episode)
+			}
+			m.EpisodeLabel = label
+			base := cleanSortName(cleanMoveTitle(parsed.Title, 0), naming)
+			m.FinalName = strings.TrimSpace(base+" "+label) + ext
+			m.DestFolder = filepath.Join(tv, cleanSortName(parsed.Title, naming), fmt.Sprintf("Season %02d", parsed.Season))
+		} else {
+			if movies == "" {
+				preview.Error = "library.movies is not configured for " + f.Name
+				return preview, nil
+			}
+			m.MediaType = "movie"
+			m.Title = parsed.Title
+			m.Year = parsed.Year
+			base := moveBaseName(parsed.Title, parsed.Year, naming)
+			m.FinalName = base + ext
+			m.DestFolder = filepath.Join(movies, base)
+		}
+		if m.DestFolder != "" && m.FinalName != "" {
+			if info, err := os.Stat(filepath.Join(m.DestFolder, m.FinalName)); err == nil && !info.IsDir() {
+				m.DestExists = true
+				m.DestExistingName = m.FinalName
+				m.DestExistingSize = info.Size()
+			}
+		}
+		preview.Matches = append(preview.Matches, m)
+	}
+	if len(preview.Matches) == 0 {
+		preview.Error = "there are no video files to sort"
+	}
+	return preview, nil
+}
+
+func localSortApply(ctx context.Context, td TorrentDetails, req SortApplyRequest, lib LibraryConfig) (SortResult, error) {
+	preview, err := localSortPreview(td, lib)
+	if err != nil {
+		return SortResult{}, err
+	}
+	if preview.Error != "" {
+		return SortResult{}, errors.New(preview.Error)
+	}
+	want := map[string]bool{}
+	for _, p := range req.Paths {
+		if p = strings.ToLower(filepath.FromSlash(strings.TrimSpace(p))); p != "" {
+			want[p] = true
+		}
+	}
+	if len(want) == 0 {
+		return SortResult{}, errors.New("no files selected")
+	}
+	var selected []SortMatch
+	for _, m := range preview.Matches {
+		if want[strings.ToLower(filepath.FromSlash(m.Path))] {
+			selected = append(selected, m)
+		}
+	}
+	if len(selected) == 0 {
+		return SortResult{}, errors.New("none of the selected files belong to this download")
+	}
+	res := SortResult{Arr: "local", Engine: "move"}
+	if err := sortMoveFiles(preview, selected, req, &res); err != nil {
+		return res, err
+	}
+	res.Summary = sortSummary(preview, selected, req)
+	return res, nil
+}
+
 // SortPreview reads a torrent and asks the arr what it makes of it. It never
 // moves anything; it is the read-only half of the dialog.
 // sortIncomplete explains why a download that is still running cannot be

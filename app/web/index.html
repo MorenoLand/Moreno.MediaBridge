@@ -119,6 +119,7 @@
     <button type="button" data-action="arr-regrab" id="arr-regrab" title="Ask Radarr and Sonarr to search again for downloads whose file is missing" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-4.3-4.3"></path><circle cx="11" cy="11" r="7"></circle></svg></span><span>Re-grab</span></button>
     <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
     <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
+<button type="button" id="findrr-open" title="Search releases" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span><span>Findrr</span></button>
     <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
     <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
   </div>
@@ -149,6 +150,7 @@
         <option value="up">Upload speed</option>
       </select>
       <button type="button" id="card-sort-dir" class="sort-dir" title="Reverse order" aria-label="Reverse sort order"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4v16M8 4 4 8M8 4l4 4M16 20V4M16 20l-4-4M16 20l4-4"></path></svg></span></button>
+      <button type="button" id="group-series-btn" class="sort-dir" title="Combine same-series episodes into one card" aria-label="Combine same-series episodes into one card" aria-pressed="false"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7l8 4 8-4-8-4Z"></path><path d="m4 12 8 4 8-4"></path><path d="m4 17 8 4 8-4"></path></svg></span></button>
     </div>
   </div>
 
@@ -315,6 +317,66 @@
       <button type="button" id="identify-clear" class="ghost-btn danger" hidden>Clear</button>
       <button type="button" id="identify-cancel" class="ghost-btn">Close</button>
     </div>
+  </div>
+</div>
+
+<div id="ask-modal" class="modal" hidden>
+  <div class="modal-card ask-card" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+    <div class="modal-head">
+      <h2 id="ask-title">Confirm</h2>
+      <button type="button" id="ask-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <p id="ask-message" class="ask-message"></p>
+    <input id="ask-input" class="ask-input" type="text" spellcheck="false" hidden>
+    <div class="modal-foot">
+      <button type="button" id="ask-cancel" class="ghost-btn">Cancel</button>
+      <button type="button" id="ask-ok" class="primary-btn">OK</button>
+    </div>
+  </div>
+</div>
+
+<div id="findrr-modal" class="modal" hidden>
+  <div class="modal-card findrr-card" role="dialog" aria-modal="true" aria-label="Findrr">
+    <div class="modal-head findrr-head">
+      <div>
+        <h2>Findrr</h2>
+        <p class="findrr-sub">Search releases</p>
+      </div>
+      <button type="button" id="findrr-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <form id="findrr-form" class="findrr-form">
+      <div class="findrr-search">
+        <span class="findrr-search-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span>
+        <input id="findrr-query" type="text" spellcheck="false" placeholder="Movie or show title" aria-label="Search releases">
+        <button type="button" id="findrr-clear" class="findrr-clear" title="Clear search" aria-label="Clear search" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+      </div>
+      <button type="submit" class="primary-btn findrr-go" id="findrr-submit">Search</button>
+    </form>
+    <div class="findrr-tools">
+      <span id="findrr-count" class="findrr-count">Search for a title</span>
+      <select id="findrr-sort" class="findrr-sort" aria-label="Sort results">
+        <option value="seeders">Most seeders</option>
+        <option value="size-desc">Largest first</option>
+        <option value="size-asc">Smallest first</option>
+        <option value="title">Title</option>
+      </select>
+    </div>
+    <div class="findrr-filterbar">
+      <div id="findrr-filters" class="findrr-chipgroup" role="group" aria-label="Resolution">
+        <button type="button" class="findrr-chip on" data-res="all">All</button>
+        <button type="button" class="findrr-chip" data-res="2160p">4K</button>
+        <button type="button" class="findrr-chip" data-res="1080p">1080p</button>
+        <button type="button" class="findrr-chip" data-res="720p">720p</button>
+      </div>
+      <span class="findrr-filter-sep" aria-hidden="true"></span>
+      <div id="findrr-types" class="findrr-chipgroup" role="group" aria-label="Type">
+        <button type="button" class="findrr-chip on" data-type="all">All types</button>
+        <button type="button" class="findrr-chip" data-type="movie">Movies</button>
+        <button type="button" class="findrr-chip" data-type="tv">TV</button>
+      </div>
+    </div>
+    <p id="findrr-msg" class="findrr-msg" hidden></p>
+    <div id="findrr-results" class="findrr-results"></div>
   </div>
 </div>
 

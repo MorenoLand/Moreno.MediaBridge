@@ -33,6 +33,7 @@ const el = {
   cardSort: $("card-sort"),
   cardSortKey: $("card-sort-key"),
   cardSortDir: $("card-sort-dir"),
+  groupSeriesBtn: $("group-series-btn"),
   copyList: $("copy-list"),
   copyListCount: $("copy-list-count"),
   resizer: $("resizer"),
@@ -65,6 +66,26 @@ const el = {
   clipboardEnable: $("clipboard-enable"),
   clipboardDismiss: $("clipboard-dismiss"),
   remoteOpen: $("remote-open"),
+  findrrOpen: $("findrr-open"),
+  findrrModal: $("findrr-modal"),
+  findrrClose: $("findrr-close"),
+  findrrForm: $("findrr-form"),
+  findrrQuery: $("findrr-query"),
+  findrrMsg: $("findrr-msg"),
+  findrrResults: $("findrr-results"),
+  findrrSubmit: $("findrr-submit"),
+  findrrCount: $("findrr-count"),
+  findrrSort: $("findrr-sort"),
+  findrrFilters: $("findrr-filters"),
+  findrrTypes: $("findrr-types"),
+  findrrClear: $("findrr-clear"),
+  askModal: $("ask-modal"),
+  askTitle: $("ask-title"),
+  askMessage: $("ask-message"),
+  askInput: $("ask-input"),
+  askOk: $("ask-ok"),
+  askCancel: $("ask-cancel"),
+  askClose: $("ask-close"),
   remoteModal: $("remote-modal"),
   remoteClose: $("remote-close"),
   remoteCancel: $("remote-cancel"),
@@ -1222,6 +1243,7 @@ function render(data) {
     // Adding a download starts a transfer, so it is admin-only too.
     if (el.addOpen) el.addOpen.hidden = !isAdmin;
   if (el.remoteOpen) el.remoteOpen.hidden = !isAdmin;
+  if (el.findrrOpen) el.findrrOpen.hidden = !isAdmin || !data.findrr;
     if (el.arrRegrab) {
       const missing = arrs
         ? (arrs.radarr?.unimported || 0) + (arrs.sonarr?.unimported || 0)
@@ -1307,21 +1329,90 @@ function updateToolbar() {
   }
 }
 
-function toolbarAction(action) {
+let askResolve = null;
+
+function openAsk(opts) {
+  if (askResolve) {
+    const previous = askResolve;
+    askResolve = null;
+    previous(null);
+  }
+  return new Promise((resolve) => {
+    askResolve = resolve;
+    el.askTitle.textContent = opts.title || "Confirm";
+    el.askMessage.textContent = opts.message || "";
+    el.askMessage.hidden = !opts.message;
+    el.askOk.textContent = opts.confirm || "OK";
+    el.askOk.classList.toggle("danger", !!opts.danger);
+    el.askCancel.textContent = opts.cancel || "Cancel";
+    el.askInput.hidden = !opts.input;
+    el.askInput.value = opts.input ? opts.value || "" : "";
+    el.askInput.placeholder = opts.placeholder || "";
+    el.askModal.hidden = false;
+    if (opts.input) {
+      el.askInput.focus();
+      el.askInput.select();
+    } else {
+      el.askOk.focus();
+    }
+  });
+}
+
+function finishAsk(value) {
+  const resolve = askResolve;
+  askResolve = null;
+  el.askModal.hidden = true;
+  if (resolve) resolve(value);
+}
+
+function askConfirm(message, opts) {
+  return openAsk({ ...(opts || {}), message }).then((value) => !!value);
+}
+
+function askText(title, value, message) {
+  return openAsk({ title, message, input: true, value, confirm: "Save" });
+}
+
+if (el.askModal) {
+  el.askOk.addEventListener("click", () => finishAsk(el.askInput.hidden ? true : el.askInput.value));
+  el.askCancel.addEventListener("click", () => finishAsk(null));
+  el.askClose.addEventListener("click", () => finishAsk(null));
+  el.askModal.addEventListener("click", (ev) => {
+    if (ev.target === el.askModal) finishAsk(null);
+  });
+  el.askInput.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      finishAsk(el.askInput.value);
+    }
+    if (ev.key === "Escape") finishAsk(null);
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.askModal.hidden) finishAsk(null);
+  });
+}
+
+async function toolbarAction(action) {
   const ids = selectionIds();
   if (action === "stop-seeding") {
-    if (!confirm("Stop all seeding now and enforce a ratio limit of 0?\n\nNewly completed torrents will stop automatically from now on.")) {
-      return;
-    }
+    const ok = await askConfirm("Stop all seeding now and enforce a ratio limit of 0?\n\nNewly completed torrents will stop automatically from now on.", {
+      title: "Stop seeding",
+      confirm: "Stop seeding",
+      danger: true,
+    });
+    if (!ok) return;
     doAction("stop-seeding", []);
     return;
   }
   if (action === "remove") {
     const n = ids.length;
     if (!n) return;
-    if (!confirm(`Remove ${n} torrent${n === 1 ? "" : "s"}?\n\nDownloaded data is kept on disk.`)) {
-      return;
-    }
+    const ok = await askConfirm(`Remove ${n} torrent${n === 1 ? "" : "s"}?\n\nDownloaded data is kept on disk.`, {
+      title: "Remove downloads",
+      confirm: "Remove",
+      danger: true,
+    });
+    if (!ok) return;
   }
   doAction(action, ids);
 }
@@ -1415,7 +1506,7 @@ function closeMenu() {
   el.menu.replaceChildren();
 }
 
-function menuAction(action) {
+async function menuAction(action) {
   suppressClipboard();
   const ids = selectionIds();
   const first = ids.length ? torrentById(ids[0]) : null;
@@ -1452,7 +1543,7 @@ function menuAction(action) {
       return;
     case "move": {
       if (!first) return;
-      const loc = prompt("Move data to folder:", first.downloadDir || "");
+      const loc = await askText("Move data", first.downloadDir || "", "Move data to folder:");
       if (loc == null) return;
       if (!loc.trim()) {
         showBanner("Move cancelled: empty folder.");
@@ -1466,7 +1557,7 @@ function menuAction(action) {
         showBanner("Rename targets exactly one torrent.");
         return;
       }
-      const name = prompt("New name:", first.name || "");
+      const name = await askText("Rename", first.name || "", "New name:");
       if (name == null) return;
       if (!name.trim()) {
         showBanner("Rename cancelled: empty name.");
@@ -1478,7 +1569,12 @@ function menuAction(action) {
     case "remove-data": {
       const n = ids.length;
       if (!n) return;
-      if (!confirm(`DELETE downloaded data for ${n} torrent${n === 1 ? "" : "s"}?\n\nThis cannot be undone.`)) {
+      const ok = await askConfirm(`DELETE downloaded data for ${n} torrent${n === 1 ? "" : "s"}?\n\nThis cannot be undone.`, {
+        title: "Delete downloaded data",
+        confirm: "Delete",
+        danger: true,
+      });
+      if (!ok) {
         return;
       }
       doAction("remove-data", ids);
@@ -2531,7 +2627,12 @@ async function removeRemoteBatches(list, deleteData) {
     : one
       ? `Remove "${list[0].title}" from the download list? The staged files stay on disk.`
       : `Remove ${list.length} remote downloads from the list? The staged files stay on disk.`;
-  if (!confirm(text)) return;
+  const ok = await askConfirm(text, {
+    title: deleteData ? "Delete staged files" : "Remove remote downloads",
+    confirm: deleteData ? "Delete" : "Remove",
+    danger: deleteData,
+  });
+  if (!ok) return;
   try {
     for (const b of list) {
       await api("api/remote/jobs/action", {
@@ -2557,6 +2658,10 @@ async function importRemoteBatch(b) {
 }
 function renderCards(rows, batches) {
   if (view !== "cards") return;
+  if (prefGet("group-series") === "on") {
+    renderGroupCards(rows, batches);
+    return;
+  }
   // Stable order: table sorts carry over, otherwise alphabetical. The raw
   // server order shuffles as transfer rates change, which is maddening here.
   const ordered = sortKey
@@ -2609,6 +2714,191 @@ function renderCards(rows, batches) {
   }
 }
 
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function seriesKeyOf(t) {
+  const name = String(t.name || "");
+  let m = /^(.*?)[.\s_-]+S\d{1,3}(?:E\d{1,4})?\b/i.exec(name);
+  if (!m) m = /^(.*?)[.\s_-]+S\d{1,3}\b/i.exec(name);
+  if (!m) return "";
+  return m[1].replace(/[._]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+const groupCardPool = new Map();
+
+function buildGroupCard(key) {
+  const card = document.createElement("div");
+  card.className = "card group-card";
+  const poster = document.createElement("div");
+  poster.className = "card-poster";
+  card.appendChild(poster);
+  const badge = document.createElement("span");
+  badge.className = "card-type tv";
+  badge.textContent = "SERIES";
+  card.appendChild(badge);
+  const season = document.createElement("span");
+  season.className = "card-season";
+  card.appendChild(season);
+  const shade = document.createElement("div");
+  shade.className = "card-shade";
+  const nm = document.createElement("div");
+  nm.className = "card-name";
+  shade.appendChild(nm);
+  const metaEl = document.createElement("div");
+  metaEl.className = "card-meta";
+  shade.appendChild(metaEl);
+  const bar = document.createElement("div");
+  bar.className = "card-bar";
+  const fill = document.createElement("div");
+  fill.className = "card-bar-fill";
+  bar.appendChild(fill);
+  shade.appendChild(bar);
+  card.appendChild(shade);
+  const ids = [];
+  card.addEventListener("click", () => {
+    if (ids.every((id) => selected.has(id))) return;
+    selected.clear();
+    ids.forEach((id) => selected.add(id));
+    anchorId = ids[0];
+    focusId = ids[0];
+    renderCached();
+  });
+  card.addEventListener("dblclick", (ev) => {
+    ev.preventDefault();
+    openMovie(ids[0], poster);
+  });
+  card.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (!ids.every((id) => selected.has(id))) {
+      selected.clear();
+      ids.forEach((id) => selected.add(id));
+      anchorId = ids[0];
+      focusId = ids[0];
+      renderCached();
+    }
+    openMenu(ev.clientX, ev.clientY);
+  });
+  return { card, ids, poster, nm, metaEl, seasonEl: season, fill };
+}
+
+function updateGroupCard(entry, g) {
+  const first = g.members[0];
+  const art = artCache.get(first.id) || null;
+  const title = (art && art.title) || g.key.replace(/\b\w/g, (c) => c.toUpperCase());
+  if (entry.nm.textContent !== title) entry.nm.textContent = title;
+  if (art && art.poster && entry.poster.dataset.url !== art.poster) {
+    entry.poster.style.backgroundImage = `url("${art.poster}")`;
+    entry.poster.dataset.url = art.poster;
+    entry.poster.classList.add("has-art");
+    const fb = entry.poster.querySelector(".card-fallback");
+    if (fb) fb.remove();
+  }
+  const active = g.members.filter((m) => transferring(m)).length;
+  const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
+  const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
+  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} Â· ${active ? `${active} active Â· ` : ""}${bytes(total)}`;
+  if (entry.metaEl.textContent !== label) entry.metaEl.textContent = label;
+  entry.card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
+  const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
+  seasonNumbers.sort((a, b) => a - b);
+  const seasonText = seasonNumbers.length
+    ? (seasonNumbers[0] === seasonNumbers[seasonNumbers.length - 1]
+      ? `S${pad2(seasonNumbers[0])}`
+      : `S${pad2(seasonNumbers[0])}-S${pad2(seasonNumbers[seasonNumbers.length - 1])}`)
+    : "";
+  entry.seasonEl.hidden = !seasonText;
+  if (seasonText && entry.seasonEl.textContent !== seasonText) entry.seasonEl.textContent = seasonText;
+  entry.fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  entry.ids.length = 0;
+  entry.ids.push(...g.members.map((m) => m.id));
+  const allSelected = entry.ids.every((id) => selected.has(id));
+  entry.card.classList.toggle("selected", allSelected);
+}
+
+function renderGroupCards(rows, batches) {
+  lastVisible = rows;
+  const groups = [];
+  const index = new Map();
+  const singles = [];
+  for (const t of rows) {
+    const key = seriesKeyOf(t);
+    if (!key) {
+      singles.push(t);
+      continue;
+    }
+    let g = index.get(key);
+    if (!g) {
+      g = { key, members: [] };
+      index.set(key, g);
+      groups.push(g);
+    }
+    g.members.push(t);
+  }
+  const liveKeys = new Set();
+  const ordered = [];
+  for (const t of singles) {
+    let card = cardPool.get(t.id);
+    if (!card) {
+      card = cardFor(t);
+      cardPool.set(t.id, card);
+    }
+    ordered.push(card);
+    liveKeys.add("t" + t.id);
+  }
+  for (const g of groups) {
+    if (g.members.length === 1) {
+      const t = g.members[0];
+      let card = cardPool.get(t.id);
+      if (!card) {
+        card = cardFor(t);
+        cardPool.set(t.id, card);
+      }
+      ordered.push(card);
+      liveKeys.add("t" + t.id);
+      continue;
+    }
+    const key = "g:" + g.key;
+    let entry = groupCardPool.get(key);
+    if (!entry) {
+      entry = buildGroupCard(key);
+      groupCardPool.set(key, entry);
+    }
+    updateGroupCard(entry, g);
+    ordered.push(entry.card);
+    liveKeys.add(key);
+  }
+  for (const [key, entry] of groupCardPool) {
+    if (!liveKeys.has(key)) {
+      entry.card.remove();
+      groupCardPool.delete(key);
+    }
+  }
+  for (const [id, card] of cardPool) {
+    if (!liveKeys.has("t" + id)) {
+      card.remove();
+      cardPool.delete(id);
+    }
+  }
+  const kids = el.cards.children;
+  const sameOrder = ordered.length === kids.length && ordered.every((c, i) => kids[i] === c);
+  if (!sameOrder) {
+    for (const c of ordered) el.cards.appendChild(c);
+  }
+  renderRemoteBatches(batches || []);
+  if (el.cardsEmpty) {
+    el.cardsEmpty.remove();
+    el.cardsEmpty = null;
+  }
+  paintCards();
+  cardDiag();
+  for (const g of groups) {
+    const t = g.members[0];
+    if (!artCache.has(t.id)) void fetchArt(t.id, t.name);
+  }
+}
+
 function updateCard(card, t) {
   const pct = Math.floor((t.percentDone || 0) * 100);
   const type = cardType(t);
@@ -2620,6 +2910,11 @@ function updateCard(card, t) {
   if (typeBadge) {
     typeBadge.className = "card-type " + type;
     typeBadge.textContent = typeLabel(type);
+  }
+  const seasonBadge = episodeBadge(t.name);
+  if (card.__season) {
+    card.__season.hidden = !seasonBadge;
+    if (seasonBadge && card.__season.textContent !== seasonBadge) card.__season.textContent = seasonBadge;
   }
 
   // Arr badge appears and disappears, so it is swapped rather than patched.
@@ -2643,6 +2938,18 @@ function updateCard(card, t) {
   // artwork arrives.
   const fill = card.querySelector(".card-bar-fill");
   if (fill) fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+}
+
+function episodeBadge(name) {
+  const text = String(name || "");
+  const seasonEpisode = /\bS(\d{1,3})(?:E(\d{1,4}))?\b/i.exec(text);
+  if (seasonEpisode) {
+    const season = String(seasonEpisode[1]).padStart(2, "0");
+    return seasonEpisode[2] ? `S${season}E${String(seasonEpisode[2]).padStart(2, "0")}` : `S${season}`;
+  }
+  const cross = /\b(\d{1,3})x(\d{1,4})\b/i.exec(text);
+  if (cross) return `S${String(cross[1]).padStart(2, "0")}E${String(cross[2]).padStart(2, "0")}`;
+  return "";
 }
 
 function cardFor(t) {
@@ -2673,6 +2980,12 @@ function cardFor(t) {
   badge.className = "card-type " + type;
   badge.textContent = typeLabel(type);
   card.appendChild(badge);
+
+  const season = document.createElement("span");
+  season.className = "card-season";
+  season.hidden = true;
+  card.appendChild(season);
+  card.__season = season;
 
   if (arrProblem(t)) {
     const ab = arrBadge(t);
@@ -4791,13 +5104,13 @@ async function loadRemoteSeasons(series) {
   renderRemoteBrowse();
 }
 
-async function queueRemoteIds(ids, label, batchTitle, imageItem) {
+async function queueRemoteIds(ids, label, batchTitle, imageItem, replace) {
   if (!remoteState || !ids.length) return;
   remoteMsg(label);
   try {
     const res = await api("api/remote/jobs", {
       method: "POST",
-      body: JSON.stringify({ accountId: remoteState.accountId, root: remoteState.root, batchTitle, imageItem, itemIds: ids }),
+      body: JSON.stringify({ accountId: remoteState.accountId, root: remoteState.root, batchTitle, imageItem, itemIds: ids, replace: !!replace }),
     });
     const errors = res.errors || [];
     remoteMsg(`${(res.jobs || []).length} queued${errors.length ? `, ${errors.length} failed: ${errors[0]}` : ""}`, errors.length > 0);
@@ -4808,7 +5121,7 @@ async function queueRemoteIds(ids, label, batchTitle, imageItem) {
   }
 }
 
-async function queueSeason(series, season) {
+async function queueSeason(series, season, replace) {
   remoteMsg("Reading episodes…");
   try {
     const data = await api(`api/remote/episodes?account=${encodeURIComponent(remoteState.accountId)}&series=${encodeURIComponent(series.id)}&season=${encodeURIComponent(season.id)}`);
@@ -4818,14 +5131,14 @@ async function queueSeason(series, season) {
       return;
     }
     const title = `${series.name} — ${season.name || "Season " + season.indexNumber}`;
-    await queueRemoteIds(ids, `Queuing ${ids.length} episodes…`, title, series.id);
+    await queueRemoteIds(ids, `Queuing ${ids.length} episodes…`, title, series.id, replace);
   } catch (err) {
     remoteMsg(String(err.message || err), true);
   }
 }
 
-async function queueMovie(item) {
-  await queueRemoteIds([item.id], "Queuing " + item.name + "…", item.name, item.id);
+async function queueMovie(item, replace) {
+  await queueRemoteIds([item.id], "Queuing " + item.name + "…", item.name, item.id, replace);
 }
 
 async function loadRemoteJobs() {
@@ -4834,6 +5147,16 @@ async function loadRemoteJobs() {
     const data = await api("api/remote/jobs");
     renderRemoteJobs(data.jobs || []);
   } catch {}
+}
+
+function remoteSub(parts, localText) {
+  const p = remoteNode("p", "remote-sub", "");
+  p.appendChild(document.createTextNode(parts.filter(Boolean).join(" · ")));
+  if (localText) {
+    p.appendChild(document.createTextNode(" · "));
+    p.appendChild(remoteNode("span", "remote-local", localText));
+  }
+  return p;
 }
 
 function renderRemoteBrowse() {
@@ -4886,11 +5209,13 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
       const size = season.size ? bytes(season.size) : "";
       const seasonBits = [season.indexNumber ? `Season ${season.indexNumber}` : "Season", remoteState.series.name, size].filter(Boolean);
-      meta.appendChild(remoteNode("p", "remote-sub", seasonBits.join(" · ")));
+      const localText = season.local ? `In library ${bytes(season.localSize)}` : "";
+      meta.appendChild(remoteSub(seasonBits, localText));
       row.appendChild(meta);
-      const btn = remoteNode("button", "primary-btn remote-action", "Download season");
+      const replace = season.local && season.size > (season.localSize || 0);
+      const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace season" : "Download season");
       btn.type = "button";
-      btn.addEventListener("click", () => void queueSeason(remoteState.series, season));
+      btn.addEventListener("click", () => void queueSeason(remoteState.series, season, replace));
       row.appendChild(btn);
       b.appendChild(row);
     }
@@ -4911,7 +5236,8 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
       const type = item.type === "Series" ? "Series" : "Movie";
       const size = item.size ? bytes(item.size) : "";
-      meta.appendChild(remoteNode("p", "remote-sub", [type, size].filter(Boolean).join(" · ")));
+      const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
+      meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
       if (item.type === "Series") {
         const all = remoteNode("button", "ghost-btn remote-action", "All seasons");
@@ -4919,11 +5245,12 @@ function renderRemoteBrowse() {
         all.addEventListener("click", () => void queueAllSeasons(item));
         row.appendChild(all);
       }
-      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : "Download");
+      const replace = item.type !== "Series" && item.local && item.size > (item.localSize || 0);
+      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : replace ? "Replace" : "Download");
       btn.type = "button";
       btn.addEventListener("click", () => {
         if (item.type === "Series") void loadRemoteSeasons(item);
-        else void queueMovie(item);
+        else void queueMovie(item, replace);
       });
       row.appendChild(btn);
       b.appendChild(row);
@@ -5048,6 +5375,243 @@ function renderRemoteJobs(jobs) {
   }
 }
 
+let findrrItems = [];
+let findrrFilter = "all";
+let findrrType = "all";
+let findrrSort = "seeders";
+let findrrBusy = false;
+
+function findrrResolution(title) {
+  const text = String(title || "").toLowerCase();
+  if (/\b(2160p|4k|uhd)\b/.test(text)) return "2160p";
+  if (/\b1080p\b/.test(text)) return "1080p";
+  if (/\b(720p|720)\b/.test(text)) return "720p";
+  if (/\b480p\b/.test(text)) return "480p";
+  return "";
+}
+
+function findrrMessage(text, error) {
+  el.findrrMsg.hidden = !text;
+  el.findrrMsg.textContent = text || "";
+  el.findrrMsg.className = "findrr-msg" + (error ? " error" : "");
+}
+
+function findrrVisible() {
+  const rows = findrrItems.filter((item) => {
+    if (findrrType === "movie" && item.category !== 2000) return false;
+    if (findrrType === "tv" && item.category !== 5000) return false;
+    return findrrFilter === "all" || findrrResolution(item.title) === findrrFilter;
+  });
+  const sorted = rows.slice();
+  if (findrrSort === "size-desc") sorted.sort((a, b) => b.size - a.size);
+  else if (findrrSort === "size-asc") sorted.sort((a, b) => a.size - b.size);
+  else if (findrrSort === "title") sorted.sort((a, b) => a.title.localeCompare(b.title));
+  else sorted.sort((a, b) => b.seeders - a.seeders);
+  return sorted;
+}
+
+function findrrRow(item) {
+  const row = remoteNode("div", "findrr-row");
+  const poster = remoteNode("div", "findrr-poster" + (item.poster ? " has-art" : ""));
+  if (item.poster) poster.style.backgroundImage = `url("${item.poster}")`;
+  else poster.appendChild(remoteNode("span", "findrr-fallback", "?"));
+  row.appendChild(poster);
+
+  const body = remoteNode("div", "findrr-body");
+  body.appendChild(remoteNode("p", "findrr-title", item.title || "release"));
+  const meta = remoteNode("div", "findrr-meta");
+  const resolution = findrrResolution(item.title);
+  if (resolution) meta.appendChild(remoteNode("span", "findrr-badge", resolution === "2160p" ? "4K" : resolution));
+  if (item.provider) meta.appendChild(remoteNode("span", "findrr-provider", item.provider));
+  meta.appendChild(remoteNode("span", "findrr-fact", bytes(item.size)));
+  const seedClass = item.seeders >= 50 ? " good" : item.seeders >= 5 ? " mid" : " bad";
+  const seeds = remoteNode("span", "findrr-fact findrr-seed" + seedClass);
+  seeds.innerHTML = icon("arrowUp");
+  seeds.appendChild(document.createTextNode(` ${item.seeders}`));
+  meta.appendChild(seeds);
+  if (item.local) meta.appendChild(remoteNode("span", "findrr-local", `In library ${bytes(item.localSize)}`));
+  body.appendChild(meta);
+  row.appendChild(body);
+
+  const actions = remoteNode("div", "findrr-actions");
+  const copy = remoteNode("button", "findrr-icon-btn", "");
+  copy.type = "button";
+  copy.title = "Copy magnet link";
+  copy.setAttribute("aria-label", "Copy magnet link");
+  copy.innerHTML = icon("copy");
+  copy.addEventListener("click", () => copyText(item.magnet, "magnet link"));
+  actions.appendChild(copy);
+  const btn = remoteNode("button", "primary-btn findrr-download", "Download");
+  btn.type = "button";
+  btn.addEventListener("click", () => void downloadFindrr(item, btn));
+  actions.appendChild(btn);
+  row.appendChild(actions);
+  return row;
+}
+
+function paintFindrr() {
+  const rows = findrrVisible();
+  el.findrrResults.replaceChildren();
+  if (!findrrItems.length) {
+    el.findrrCount.textContent = "Search for a title";
+    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "Search for a movie or show."));
+    return;
+  }
+  el.findrrCount.textContent = rows.length === findrrItems.length
+    ? `${rows.length} release${rows.length === 1 ? "" : "s"}`
+    : `${rows.length} of ${findrrItems.length} releases`;
+  if (!rows.length) {
+    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "No releases at this resolution."));
+    return;
+  }
+  for (const item of rows) el.findrrResults.appendChild(findrrRow(item));
+}
+
+function renderFindrr(items) {
+  findrrItems = items;
+  paintFindrr();
+}
+
+function openFindrr() {
+  if (!el.findrrModal) return;
+  el.findrrModal.hidden = false;
+  findrrMessage("");
+  el.findrrClear.hidden = !el.findrrQuery.value;
+  paintFindrr();
+  el.findrrQuery.focus();
+  el.findrrQuery.select();
+}
+
+function closeFindrr() {
+  el.findrrModal.hidden = true;
+  findrrMessage("");
+}
+
+async function runFindrr() {
+  if (findrrBusy) return;
+  const q = el.findrrQuery.value.trim();
+  if (!q) {
+    findrrMessage("Type a title to search.", true);
+    el.findrrQuery.focus();
+    return;
+  }
+  findrrBusy = true;
+  el.findrrSubmit.disabled = true;
+  el.findrrSubmit.textContent = "Searching…";
+  findrrMessage("");
+  el.findrrCount.textContent = "Searching…";
+  el.findrrResults.replaceChildren();
+  for (let i = 0; i < 4; i++) {
+    const sk = remoteNode("div", "findrr-row findrr-skeleton");
+    sk.appendChild(remoteNode("div", "findrr-poster"));
+    const body = remoteNode("div", "findrr-body");
+    body.appendChild(remoteNode("span", "findrr-sk-line wide"));
+    body.appendChild(remoteNode("span", "findrr-sk-line"));
+    sk.appendChild(body);
+    el.findrrResults.appendChild(sk);
+  }
+  try {
+    const data = await api("api/findrr?q=" + encodeURIComponent(q));
+    if (!findrrBusy) return;
+    renderFindrr(data.items || []);
+    if (!findrrItems.length) findrrMessage("No releases found.", true);
+  } catch (err) {
+    findrrItems = [];
+    paintFindrr();
+    findrrMessage(String(err.message || err), true);
+  } finally {
+    findrrBusy = false;
+    el.findrrSubmit.disabled = false;
+    el.findrrSubmit.textContent = "Search";
+    el.findrrClear.hidden = !el.findrrQuery.value;
+  }
+}
+
+async function downloadFindrr(item, btn) {
+  const body = new FormData();
+  body.append("url", item.magnet);
+  body.append("paused", "false");
+  btn.disabled = true;
+  btn.textContent = "Adding…";
+  try {
+    await api("api/torrent/add", { method: "POST", body });
+    btn.textContent = "Added";
+    btn.closest(".findrr-row")?.classList.add("added");
+    showBanner(`Added ${item.title}.`, true);
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = "Download";
+    showBanner(String(err.message || err));
+  }
+}
+if (el.findrrOpen) {
+  el.findrrOpen.addEventListener("click", openFindrr);
+  el.findrrClose.addEventListener("click", closeFindrr);
+  el.findrrModal.addEventListener("click", (ev) => {
+    if (ev.target === el.findrrModal) closeFindrr();
+  });
+  el.findrrForm.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    void runFindrr();
+  });
+  el.findrrQuery.addEventListener("input", () => {
+    el.findrrClear.hidden = !el.findrrQuery.value;
+  });
+  el.findrrClear.addEventListener("click", () => {
+    el.findrrQuery.value = "";
+    el.findrrClear.hidden = true;
+    el.findrrQuery.focus();
+  });
+  el.findrrSort.addEventListener("change", () => {
+    findrrSort = el.findrrSort.value;
+    paintFindrr();
+  });
+  el.findrrFilters.addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".findrr-chip");
+    if (!chip) return;
+    findrrFilter = chip.dataset.res || "all";
+    for (const button of el.findrrFilters.querySelectorAll(".findrr-chip")) {
+      button.classList.toggle("on", button === chip);
+    }
+    paintFindrr();
+  });
+  el.findrrTypes.addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".findrr-chip");
+    if (!chip) return;
+    findrrType = chip.dataset.type || "all";
+    for (const button of el.findrrTypes.querySelectorAll(".findrr-chip")) {
+      button.classList.toggle("on", button === chip);
+    }
+    paintFindrr();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.findrrModal.hidden) closeFindrr();
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && !el.findrrOpen.hidden) {
+      ev.preventDefault();
+      openFindrr();
+    }
+  });
+}
+
+if (el.groupSeriesBtn) {
+  const applyGroupState = () => {
+    const on = prefGet("group-series") === "on";
+    el.groupSeriesBtn.classList.toggle("on", on);
+    el.groupSeriesBtn.setAttribute("aria-pressed", String(on));
+  };
+  applyGroupState();
+  el.groupSeriesBtn.addEventListener("click", () => {
+    const on = prefGet("group-series") === "on" ? "off" : "on";
+    prefSet("group-series", on);
+    applyGroupState();
+    cardPool.forEach((c) => c.remove());
+    cardPool.clear();
+    groupCardPool.forEach((e) => e.card.remove());
+    groupCardPool.clear();
+    renderCached();
+  });
+}
+
 if (el.remoteOpen) {
   el.remoteOpen.addEventListener("click", openRemote);
   el.remoteClose.addEventListener("click", closeRemote);
@@ -5070,7 +5634,12 @@ if (el.remoteOpen) {
   });
   el.remoteLogout.addEventListener("click", async () => {
     if (!remoteState || !remoteState.accountId) return;
-    if (!confirm("Log out of this remote server? Queued downloads for it will be cancelled.")) return;
+    const ok = await askConfirm("Log out of this remote server? Queued downloads for it will be cancelled.", {
+      title: "Log out remote server",
+      confirm: "Log out",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await api("api/remote/logout", { method: "POST", body: JSON.stringify({ id: remoteState.accountId }) });
       await loadRemoteAccounts();
@@ -5372,6 +5941,7 @@ let sortToken = 0;
 function arrName(name) {
   if (name === "radarr") return "Radarr";
   if (name === "sonarr") return "Sonarr";
+  if (name === "local") return "MediaBridge";
   return name || "the arr";
 }
 
@@ -5453,7 +6023,7 @@ async function openRemoteSort(b) {
     subSel: new Set(),
     remove: false,
     deleteData: false,
-    override: false,
+    override: !!b.replace,
     copy: false,
     done: false,
   };
@@ -5504,7 +6074,8 @@ function sortPlan(st) {
   const selected = (p.matches || []).filter((m) => st.videoSel.has(m.path));
   const blocked = selected.filter((m) => !m.matched || m.blocked || !m.destFolder);
   const exists = selected.filter((m) => m.destExists);
-  return { selected, blocked, exists, engine: blocked.length || st.override ? "move" : "arr" };
+  const local = p.arr === "local";
+  return { selected, blocked, exists, engine: local || blocked.length || st.override ? "move" : "arr" };
 }
 
 function sortRejection(m) {
@@ -5514,10 +6085,17 @@ function sortRejection(m) {
 
 function sortVerdict(st, plan) {
   const p = st.preview;
-  const who = arrName(p.arr);
+  const local = p.arr === "local";
+  const who = local ? "MediaBridge" : arrName(p.arr);
   if (!plan.selected.length) return "Choose at least one video file to sort.";
   if (st.override) {
-    return `mtview will replace the file already there, then ask ${who} to re-scan.`;
+    return local
+      ? "MediaBridge will replace the file already there."
+      : `mtview will replace the file already there, then ask ${who} to re-scan.`;
+  }
+  if (local) {
+    if (plan.exists.length) return "A file is already at the destination; enable replace to overwrite it.";
+    return "MediaBridge will rename the file and move it into your library.";
   }
   if (plan.blocked.length) {
     const m = plan.blocked[0];
@@ -5547,7 +6125,7 @@ function renderSort() {
   meta.appendChild(sortNode("p", "sort-path", p.folder || "the folder could not be found on disk"));
   head.appendChild(meta);
 
-  if (p.arr) {
+  if (p.arr && p.arr !== "local") {
     const sw = sortNode("div", "sort-arr");
     for (const name of ["radarr", "sonarr"]) {
       const b = sortNode("button", "sort-arr-btn" + (st.arr === name ? " on" : ""), arrName(name));

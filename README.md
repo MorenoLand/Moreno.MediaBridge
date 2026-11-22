@@ -1,6 +1,7 @@
 A Transmission dashboard with Jellyfin sign-in and remote Jellyfin sync. Sign
 in with your **Jellyfin** account, manage what is downloading, and pull movies
-or whole seasons from remote Jellyfin servers into staging for Radarr/Sonarr.
+or whole seasons from remote Jellyfin servers into staging for Radarr/Sonarr —
+or sort them straight into your library with no arrs at all.
 
 It is one Go binary with the web assets embedded. No database, no build step
 for the frontend, no third-party Go modules.
@@ -11,13 +12,20 @@ for the frontend, no third-party Go modules.
 - Poster art from TMDB, with a manual Identify search per download
 - Finished downloads can be imported one at a time or in bulk
 - Sync movies and shows from multiple remote Jellyfin servers into staging
+- **Findrr**: search Torrentio from the dashboard, see posters/sizes/seeders,
+  and add releases without leaving the page
+- **Local sorting** with or without Radarr/Sonarr: point MediaBridge at your
+  Movies and TV roots and it renames and moves everything itself
+- Season/episode badges on cards, and an optional **combine series** view that
+  folds same-series episodes into a single card
 - Useful as an iframe inside a Jellyfin dashboard page, or standalone
 
 ## Requirements
 
-- Go 1.22 or newer to build (1.26 used in development)
 - A Jellyfin server to authenticate against
 - A Transmission daemon reachable over RPC
+- Optional: Radarr/Sonarr for arr-based imports, Prowlarr/Seerr/FlareSolverr if
+  you already run them — everything works without them
 
 ## Quick start
 
@@ -32,154 +40,163 @@ go run .
 Open <http://127.0.0.1:8788> and sign in with your Jellyfin username and
 password.
 
-Build a standalone binary instead:
+### Production build
 
 ```bash
 go build -o mediabridge.exe .
+./mediabridge.exe -config config.json
 ```
 
-The binary embeds `web/`, so it can be copied anywhere on its own.
+Run it behind a reverse proxy for HTTPS. Set `secureCookie` to `true` in that
+case.
+
+### One-folder service layout
+
+All companion services can live under a single folder, for example:
+
+```
+G:\Software\MediaStack\
+    MediaBridge\mediabridge.exe -config config.json
+    Sonarr\
+    Radarr\
+    Prowlarr\
+    Jellyfin\
+```
+
+Each service only needs its own port; MediaBridge talks to them over
+`127.0.0.1`.
 
 ## Configuration
 
-`config.json` sits next to the binary (or in the working directory when using
-`go run`). Every key has a working default, so a partial file is fine.
+Everything lives in `config.json` next to the binary. Copy
+`config.example.json` and edit:
 
-| Key | Default | Notes |
+| Key | Default | What it does |
 |---|---|---|
 | `listen` | `127.0.0.1:8788` | Use `0.0.0.0:8788` to accept remote connections. |
 | `jellyfin.url` | `http://127.0.0.1:8096` | Base URL of the Jellyfin server. |
 | `jellyfin.clientName` | `MediaBridge` | Shown in Jellyfin's dashboard. |
 | `jellyfin.deviceName` | `Server` | Shown in Jellyfin's dashboard. |
 | `jellyfin.deviceId` | `moreno-mediabridge` | **Keep stable** across restarts, or Jellyfin logs a new device every time. |
+| `jellyfin.apiKey` | *(none)* | Optional Jellyfin API key used for local library lookups when the session has no Jellyfin token. |
 | `transmission.url` | `http://127.0.0.1:9091` | RPC is appended automatically. |
 | `transmission.pollSeconds` | `3` | Front-end refresh interval. |
-| `transmission.username` / `.password` | *(none)* | Credentials for the daemon's own RPC auth. Needed when the daemon has "Require authentication" enabled; polling fails without them. |
-| `transmission.noauth` | `false` | Allows the Transmission sign-in option even when the daemon has **no** auth enabled. Off by default, because signing in with nothing to verify would be a false promise. |
-| `transmission.transauth` | `false` | Removes the login page: the app signs in against Transmission on load and goes straight to the dashboard. Requires `transmission.username`. Only sensible when the daemon itself is protected, since it becomes the only thing between a browser and full control. |
-| `transmission.defaultAuth` | `jelly` | Which method the login page offers first: `jelly` or `trans`. Ignored when Transmission sign-in is unavailable. |
-| `radarr.host` / `.port` / `.apiKey` | `127.0.0.1` / `7878` / *(none)* | Optional. With a key, completed downloads Radarr never imported are badged and listed under the "Not imported" tab. Leave the key empty to disable. |
-| `sonarr.host` / `.port` / `.apiKey` | `127.0.0.1` / `8989` / *(none)* | Same as `radarr`, for Sonarr (default port 8989). |
-| `tmdb.apiKey` | *(Seerr default)* | Poster source for card view: a v4 Read Access Token (JWT, sent as Bearer) or legacy v3 key. Ships with Seerr's public default key so cards work with zero setup; replace with your own free key from [themoviedb.org](https://www.themoviedb.org/settings/api) to spare their rate limits. Empty disables posters (title cards instead). |
+| `transmission.username` / `password` | *(none)* | Only needed when the daemon requires RPC auth. |
+| `transmission.noauth` | `false` | Allows Transmission sign-in when the daemon has no auth. |
+| `transmission.transauth` | `false` | Removes the login page: signs in against Transmission on load. Requires `transmission.username`. |
+| `transmission.defaultAuth` | `jelly` | Which method the login page offers first: `jelly` or `trans`. |
+| `radarr.host` / `port` / `apiKey` | *(none)* | Optional Radarr integration. Leave `apiKey` empty to disable. |
+| `sonarr.host` / `port` / `apiKey` | *(none)* | Optional Sonarr integration. Leave `apiKey` empty to disable. |
 | `sessionTTLMinutes` | `720` | Idle lifetime of a login. |
-| `rememberMeDays` | `30` | Lifetime when "Remember me" is checked. Only the session ID persists — never the password. |
-| `secureCookie` | `false` | Set `true` when serving over HTTPS. |
-| `controlsRequireAdmin` | `true` | Pause/resume/reorder need a Jellyfin administrator. Viewing stays open to every signed-in user. |
+| `rememberMeDays` | `30` | "Remember me" session lifetime. |
+| `secureCookie` | `false` | Set `true` behind HTTPS so the session cookie is `Secure`. |
+| `controlsRequireAdmin` | `true` | Pause/resume/reorder need a Jellyfin administrator. |
 | `appTitle` | `Transfers` | Wordmark above the login card. |
-| `loginBackground` | *(none)* | Backdrop behind the login screen: an `http(s)` URL, a local image file, or a directory — a directory serves a random `backdrop*`/`fanart*` image over 100KB per load, which suits a Jellyfin metadata tree. Served at `/login-bg`. |
-| `backdropRotateMinutes` | `5` | Minutes between backdrop swaps (crossfaded, login and dashboard). `0` disables. Only directory pools rotate. |
+| `loginBackground` | *(none)* | Backdrop behind login: URL, file, or folder (random image per load). |
+| `backdropRotateMinutes` | `5` | Minutes between backdrop swaps. `0` disables. |
 | `logFile` | `mediabridge.log` | Single log file. Relative paths sit next to `config.json`. |
 | `logMaxMB` | `10` | Cap for that file; it is truncated past this size. `0` disables the cap. |
+| `torrentio.enabled` | `false` | Serves a Torznab endpoint at `/torrentio/api` for Prowlarr, and enables the Findrr search. |
+| `torrentio.apiKey` | *(none)* | Required when enabled; Prowlarr uses the same value. |
+| `torrentio.baseUrl` | `https://torrentio.strem.fun` | Torrentio scraper base URL. |
+| `library.movies` | *(none)* | Root folder for sorted movies when no Radarr is configured. |
+| `library.tv` | *(none)* | Root folder for sorted series/seasons when no Sonarr is configured. |
+| `library.mode` | `auto` | `auto`: arrs when configured, else local paths. `local`: always sort locally. `arr`: always ask the arrs. |
 
-Environment variables override the file, which is handy for containers and for
-keeping `config.json` identical across machines:
+Environment variables override the file: `MEDIABRIDGE_LISTEN`,
+`MEDIABRIDGE_JELLYFIN_URL`, `MEDIABRIDGE_JELLYFIN_DEVICE_ID`,
+`MEDIABRIDGE_TRANSMISSION_URL`, `MEDIABRIDGE_TMDB_API_KEY`,
+`MEDIABRIDGE_POLL_SECONDS`, `MEDIABRIDGE_SESSION_TTL_MINUTES`,
+`MEDIABRIDGE_SECURE_COOKIE`, `MEDIABRIDGE_CONTROLS_REQUIRE_ADMIN`,
+`MEDIABRIDGE_REMEMBER_ME_DAYS`, `MEDIABRIDGE_APP_TITLE`,
+`MEDIABRIDGE_LOGIN_BACKGROUND`, `MEDIABRIDGE_BACKDROP_ROTATE_MINUTES`,
+`MEDIABRIDGE_RADARR_API_KEY`, `MEDIABRIDGE_RADARR_PORT`,
+`MEDIABRIDGE_RADARR_HOST`, `MEDIABRIDGE_SONARR_API_KEY`,
+`MEDIABRIDGE_SONARR_PORT`, `MEDIABRIDGE_SONARR_HOST`,
+`MEDIABRIDGE_TRANSMISSION_USERNAME`, `MEDIABRIDGE_TRANSMISSION_PASSWORD`,
+`MEDIABRIDGE_DEFAULT_AUTH`, `MEDIABRIDGE_TRANSMISSION_NOAUTH`,
+`MEDIABRIDGE_TRANSAUTH`.
 
-```
-MEDIABRIDGE_LISTEN
-MEDIABRIDGE_JELLYFIN_URL
-MEDIABRIDGE_JELLYFIN_DEVICE_ID
-MEDIABRIDGE_TRANSMISSION_URL
-MEDIABRIDGE_POLL_SECONDS
-MEDIABRIDGE_SESSION_TTL_MINUTES
-MEDIABRIDGE_REMEMBER_ME_DAYS
-MEDIABRIDGE_SECURE_COOKIE
-MEDIABRIDGE_CONTROLS_REQUIRE_ADMIN
-MEDIABRIDGE_APP_TITLE
-MEDIABRIDGE_LOGIN_BACKGROUND
-MEDIABRIDGE_BACKDROP_ROTATE_MINUTES
-```
+## Using it without Radarr/Sonarr
 
-## HTTP endpoints
+1. Set `library.movies` to your movie root and `library.tv` to your TV root:
+   ```json
+   "library": { "movies": "D:\\Media\\Movies", "tv": "D:\\Media\\TV" }
+   ```
+2. Set `library.mode` to `"local"` (or leave `"auto"` with no arr keys).
+3. Finished downloads get a **Sort into library** action that renames and moves
+   them into those roots. Movies become `Title (Year)/Title (Year).ext`;
+   episodes become `Series/Season XX/Series SxxEyy.ext`.
+4. Radarr/Sonarr/Prowlarr/Seerr can stay configured or be removed entirely;
+   nothing in MediaBridge requires them.
 
-| Method | Path | Auth | Purpose |
-|---|---|---|---|
-| `GET` | `/` | no | The single-page app. |
-| `POST` | `/api/login` | no | `{username, password, remember?}`. Sets the session cookie (12h, or `rememberMeDays` when remembered). |
-| `POST` | `/api/logout` | no | Clears the session. |
-| `GET` | `/api/session` | no | `{authenticated, username, isAdmin}`. |
-| `GET` | `/api/torrents` | **yes** | The torrent list plus aggregate rates. |
-| `POST` | `/api/torrents/action` | **yes, admin*** | `{action, ids, name?, location?}`. Actions: `pause`, `resume`, `force-start`, `verify`, `reannounce`, `move-up`, `move-down`, `move-top`, `move-bottom`, `stop-seeding` (no ids; enforces ratio 0 and stops seeders), `remove`, `remove-data`, `rename` (one id plus `name`), `move` (plus `location`). Returns the fresh list. |
-| `GET` | `/api/torrent?id=` | **yes** | Full record for one torrent: trackers, peers, files, pieces. |
-| `GET` | `/api/session-settings` | **yes** | Daemon configuration (paths and RPC id stripped). |
-| `POST` | `/api/session-settings` | **admin only** | Allowlisted `session-set` keys. Unknown keys, wrong types and out-of-range values are rejected; script paths can never pass. |
-| `POST` | `/api/port-test` | **admin only** | Whether the daemon's peer port is reachable. |
-| `GET` | `/api/health` | no | Reachability of Jellyfin and Transmission. |
+With arrs configured, sorting hands the folder to the arr as before, and the
+arr decides names and destinations.
 
-\* Admin only when `controlsRequireAdmin` is `true` (the default). Viewing
-stays open to every signed-in user either way.
+## Findrr
 
-## Running as a Windows service
+Findrr searches Torrentio from the dashboard. Type a movie or show (season
+queries like `show s03` or `show S03E05` work), filter by resolution and type,
+sort by seeders or size, and add releases straight to Transmission. Local
+copies are badged `In library <size>` so you do not re-grab what you already
+have. The same Torrentio results are also exposed as a Torznab endpoint at
+`/torrentio/api` for Prowlarr.
 
-`scripts/service/install-service.ps1` registers it under NSSM:
+## Remote Jellyfin sync
 
-```powershell
-.\scripts\service\install-service.ps1 -NssmPath 'C:\path\to\nssm.exe'
-```
-
-It needs an elevated prompt. Pass `-ServiceName` and `-InstallDir` if your
-defaults are not right.
-
-| Script | Purpose |
-|---|---|
-| `scripts/build.ps1` | Build a release binary into `dist/`. `-CrossCompile` also emits Linux builds. |
-| `scripts/service/install-service.ps1` | Register and start the Windows service. |
-| `scripts/service/uninstall-service.ps1` | Stop and remove it. Keeps config and logs. |
-
-## Layout
-
-```
-.
-├── main.go                 thin entrypoint so `go run .` works
-├── go.mod
-├── config.example.json     template; copy to config.json
-├── app/
-│   ├── server.go           routes, handlers, lifecycle
-│   ├── config.go           config.json + environment overrides
-│   ├── jellyfin.go         Jellyfin authentication (incl. admin flag)
-│   ├── transmission.go     Transmission RPC client (get + controls)
-│   ├── session.go          in-memory sessions and the cookie
-│   └── web/                embedded frontend assets
-└── scripts/
-    ├── build.ps1
-    └── service/
-```
-
-`app/web` sits next to the package because `go:embed` can only reach files in
-or below the package directory.
+Sign in to another Jellyfin server from the **Remote** dialog, browse its
+libraries, and download movies, seasons, or whole series into
+`<Transmission download dir>/<Series>/Season XX/`. Local copies are badged the
+same way, so you never pull something you already have. Finished batches sort
+into your library with the same dialog.
 
 ## Embedding in Jellyfin
 
-Serve MediaBridge on its own port and add an iframe to a Jellyfin dashboard page:
+Serve MediaBridge on its own port and add an iframe to a Jellyfin dashboard
+page:
 
 ```html
-<iframe src="http://127.0.0.1:8788/" style="width:100%;height:70vh;border:0"></iframe>
+<iframe src="https://booty.example/web/#/"></iframe>
 ```
 
 If the iframe is served from a different origin than MediaBridge, set
-`secureCookie: true` and put both behind the same reverse proxy, otherwise the
-browser will not send the session cookie.
+`Access-Control-Allow-Origin` on the proxy that fronts MediaBridge to allow
+the origin of the page that renders it. Bind MediaBridge to loopback, or put
+it behind a reverse proxy that only allows your own network through.
 
-## Security notes
+## Windows service
 
-- Torrent controls (pause, resume, reorder, remove, verify, …) need a
-  signed-in session and, by default (`controlsRequireAdmin: true`), a
-  Jellyfin administrator. Daemon settings and the port test are **always**
-  admin-only: `session-set` accepts a fixed allowlist, so script paths and
-  unknown keys can never reach the daemon. Viewing stays open to every
-  signed-in user. There is deliberately no add-torrent or file browser.
-- Passwords go straight to Jellyfin over the request and are never persisted,
+| Script | Purpose |
+|---|---|
+| `scripts/service/install-service.ps1` | Register MediaBridge as an NSSM Windows service. |
+| `scripts/service/uninstall-service.ps1` | Stop and remove it. Keeps config and logs. |
+
+## API
+
+| Method | Path | Auth | Notes |
+|---|---|---|---|
+| `GET` | `/api/health` | no | Reachability of Jellyfin and Transmission. |
+| `POST` | `/api/login` | no | `{username, password, remember?}`. Sets the session cookie (12h, or `rememberMeDays` when remembered). |
+| `POST` | `/api/logout` | no | Clears the session. |
+| `GET` | `/api/session` | no | Session state plus which login methods the server offers. |
+| `GET` | `/api/torrents` | yes | The full dashboard payload: torrents, rates, remote batches, arr status. |
+| `POST` | `/api/torrents/action` | admin | `{action, ids}`. Actions: `stop`, `start`, `force-start`, `pause`, `verify`, `reannounce`, `queue-top`, `queue-up`, `queue-down`, `queue-bottom`, `stop-seeding`, `remove`, `remove-data`, `move`, `rename`. |
+| `GET` | `/api/torrent` | yes | Details for one torrent. |
+| `POST` | `/api/torrent/add` | admin | Multipart: `file` or `url`, `paused`. |
+| `GET/POST` | `/api/torrent/sort` / `/apply` | admin | Preview and apply library sorting. |
+| `GET/POST` | `/api/artwork` / `/search` / `/select` | yes/admin | TMDB artwork and manual Identify. |
+| `GET/POST` | `/api/remote/*` | admin | Remote Jellyfin accounts, browsing, downloads, and sorting. |
+| `GET` | `/api/findrr` | admin | Torrentio search: `{q}`. Returns posters, sizes, seeders, magnets. |
+| `GET` | `/torrentio/api` | API key | Torznab endpoint for Prowlarr (`torrentio.apiKey`). |
+| `GET/POST` | `/api/session-settings` | yes/admin | Read or edit the Transmission daemon settings. |
+
+## Privacy
+
+- Your Jellyfin username and password are sent exactly once, to your Jellyfin
+  server, and then thrown away. They are never
   logged, or held in memory after the response.
-- The session cookie is `HttpOnly` and `SameSite=Lax`. The session ID is 32
-  bytes from `crypto/rand`. Action posts are JSON-only, which keeps simple
-  cross-site form posts from reaching the handlers.
-- Sessions live in memory only, so restarting the service signs everyone out.
-  There is no credential material on disk.
-- **Transmission must have `rpc-authentication-required` set to `false`** for
-  MediaBridge to connect. Bind MediaBridge to loopback, or put it behind a reverse proxy
-  that requires authentication — do not expose port 9091 directly.
-- Dial Transmission over `127.0.0.1`. Transmission 4 rejects requests whose
-  `Host` header is not on its host whitelist with a `421`, so going through a
-  public hostname can fail even when the request is local.
+- Remote Jellyfin tokens are held in `remote.json` next to `config.json`,
+  which is created with owner-only permissions. Passwords are never stored.
 
 ## Third-party code
 
