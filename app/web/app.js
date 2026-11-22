@@ -4994,6 +4994,9 @@ async function clearClipboard() {
 
 let remoteState = null;
 let remoteTimer = null;
+let remotePicks = new Set();
+let remotePickAnchor = null;
+let remotePickContext = null;
 
 function remoteNode(tag, cls, text) {
   const n = document.createElement(tag);
@@ -5010,6 +5013,8 @@ function remoteMsg(text, isError) {
 function openRemote(embedded) {
   if (!embedded) el.remoteModal.hidden = false;
   remoteState = { accounts: [], accountId: "", view: null, series: null, views: [], items: [], seasons: [], root: "", filter: "" };
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteAddForm.hidden = true;
   el.remoteAccount.replaceChildren();
   el.remoteBrowse.replaceChildren();
@@ -5122,6 +5127,8 @@ async function loadRemoteItems(view) {
   remoteState.view = view;
   remoteState.series = null;
   remoteState.filter = "";
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteSearch.value = "";
   remoteMsg("Reading " + view.name + "…");
   try {
@@ -5179,6 +5186,8 @@ async function loadRemoteSeasons(series) {
   if (!remoteState) return;
   remoteState.series = series;
   remoteState.filter = "";
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteSearch.value = "";
   remoteMsg("Reading seasons…");
   try {
@@ -5248,6 +5257,82 @@ function remoteSub(parts, localText) {
   return p;
 }
 
+function remotePickToggle(id, shift, list) {
+  const ids = (list || []).map((item) => item.id);
+  if (shift && remotePickAnchor) {
+    const from = ids.indexOf(remotePickAnchor);
+    const to = ids.indexOf(id);
+    if (from >= 0 && to >= 0) {
+      const [start, end] = from < to ? [from, to] : [to, from];
+      for (let i = start; i <= end; i++) remotePicks.add(ids[i]);
+    }
+  } else if (remotePicks.has(id)) {
+    remotePicks.delete(id);
+    remotePickAnchor = id;
+  } else {
+    remotePicks.add(id);
+    remotePickAnchor = id;
+  }
+  syncRemotePicks();
+  updateRemotePickBar();
+}
+
+function syncRemotePicks() {
+  document.querySelectorAll("[data-pick-id]").forEach((box) => {
+    box.checked = remotePicks.has(box.dataset.pickId);
+  });
+}
+
+function updateRemotePickBar() {
+  const bar = document.getElementById("remote-pickbar");
+  if (!bar) return;
+  bar.hidden = remotePicks.size === 0;
+  const label = bar.querySelector("[data-pick-count]");
+  if (label) label.textContent = `${remotePicks.size} selected`;
+}
+
+async function downloadRemotePicks() {
+  const ctx = remotePickContext;
+  if (!ctx || !remotePicks.size) return;
+  const chosen = ctx.list.filter((item) => remotePicks.has(item.id));
+  if (!chosen.length) return;
+  const noun = ctx.kind === "seasons" ? "season" : "title";
+  if (!(await askConfirm(`Download ${chosen.length} ${noun}${chosen.length === 1 ? "" : "s"}?`))) return;
+  const btn = document.querySelector("#remote-pickbar [data-pick-download]");
+  if (btn) btn.disabled = true;
+  try {
+    for (const item of chosen) {
+      if (ctx.kind === "seasons") await queueSeason(ctx.series, item, !!item.local);
+      else if (item.type === "Series") await queueAllSeasons(item);
+      else await queueMovie(item, !!item.local);
+    }
+    remotePicks.clear();
+    syncRemotePicks();
+    updateRemotePickBar();
+    remoteMsg("");
+    await loadRemoteJobs();
+  } catch (err) {
+    remoteMsg(String(err.message || err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function remotePickBox(id, list) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "remote-pick";
+  box.dataset.pickId = id;
+  box.checked = remotePicks.has(id);
+  box.title = "Select";
+  box.addEventListener("click", (ev) => ev.stopPropagation());
+  box.addEventListener("change", (ev) => {
+    ev.stopPropagation();
+    remotePickToggle(id, ev.shiftKey, list);
+  });
+  return box;
+}
+
 function renderRemoteBrowse() {
   if (!remoteState) return;
   const b = el.remoteBrowse;
@@ -5291,6 +5376,26 @@ function renderRemoteBrowse() {
   const posterMode = remoteState.view && !remoteState.series;
   const list = remoteNode("div", "remote-list remote-cards" + (posterMode ? " poster-cards" : " wide-cards"));
   b.appendChild(list);
+  const pickbar = remoteNode("div", "remote-pickbar");
+  pickbar.id = "remote-pickbar";
+  pickbar.hidden = true;
+  pickbar.appendChild(sortNode("span", "remote-pick-count", ""));
+  pickbar.querySelector("span").dataset.pickCount = "1";
+  const clear = sortNode("button", "ghost-btn", "Clear");
+  clear.type = "button";
+  clear.addEventListener("click", () => {
+    remotePicks.clear();
+    syncRemotePicks();
+    updateRemotePickBar();
+  });
+  const download = sortNode("button", "primary-btn", "Download selected");
+  download.type = "button";
+  download.dataset.pickDownload = "1";
+  download.addEventListener("click", () => void downloadRemotePicks());
+  pickbar.appendChild(clear);
+  pickbar.appendChild(download);
+  b.insertBefore(pickbar, list);
+  updateRemotePickBar();
 
   if (remoteState.series) {
     const seasons = remoteState.seasons.filter((season) =>
@@ -5299,8 +5404,10 @@ function renderRemoteBrowse() {
       b.appendChild(remoteNode("p", "remote-empty", filter ? "No matching seasons." : "No seasons found."));
       return;
     }
+    remotePickContext = { kind: "seasons", list: seasons, series: remoteState.series };
     for (const season of seasons) {
       const row = remoteNode("div", "remote-row");
+      row.appendChild(remotePickBox(season.id, seasons));
       row.appendChild(remoteThumb(season, remoteState.series.id));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
@@ -5326,8 +5433,10 @@ function renderRemoteBrowse() {
       b.appendChild(remoteNode("p", "remote-empty", filter ? "No matching titles." : "Nothing in this library."));
       return;
     }
+    remotePickContext = { kind: "items", list: items };
     for (const item of items) {
       const row = remoteNode("div", "remote-row");
+      row.appendChild(remotePickBox(item.id, items));
       row.appendChild(remoteThumb(item));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
@@ -5337,14 +5446,22 @@ function renderRemoteBrowse() {
       meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
       const tmdbID = parseInt((item.providerIds && item.providerIds.Tmdb) || "0", 10);
+      const open = () => {
+        mbRemoteLeave();
+        void mbOpenTitle(item.type === "Series" ? "tv" : "movie", tmdbID);
+      };
+      row.addEventListener("click", (ev) => {
+        if (ev.target.closest("button") || ev.target.closest("input")) return;
+        if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+          ev.preventDefault();
+          remotePickToggle(item.id, ev.shiftKey, items);
+          return;
+        }
+        if (tmdbID > 0) open();
+      });
       if (tmdbID > 0) {
         row.classList.add("remote-clickable");
         row.tabIndex = 0;
-        const open = () => {
-          mbRemoteLeave();
-          void mbOpenTitle(item.type === "Series" ? "tv" : "movie", tmdbID);
-        };
-        row.addEventListener("click", (ev) => { if (!ev.target.closest("button")) open(); });
         row.addEventListener("keydown", (ev) => {
           if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
         });
