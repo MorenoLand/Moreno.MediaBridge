@@ -166,26 +166,32 @@ browser will not send the session cookie.
 
 ## Security notes
 
-- Torrent controls (pause, resume, reorder, remove, verify, …) need a
-  signed-in session and, by default (`controlsRequireAdmin: true`), a
-  Jellyfin administrator. Daemon settings and the port test are **always**
-  admin-only: `session-set` accepts a fixed allowlist, so script paths and
-  unknown keys can never reach the daemon. Viewing stays open to every
-  signed-in user. There is deliberately no add-torrent or file browser.
-- Passwords go straight to Jellyfin over the request and are never persisted,
-  logged, or held in memory after the response.
-- The session cookie is `HttpOnly` and `SameSite=Lax`. The session ID is 32
-  bytes from `crypto/rand`. Action posts are JSON-only, which keeps simple
-  cross-site form posts from reaching the handlers.
-- Sessions live in memory only, so restarting the service signs everyone out.
-  There is no credential material on disk.
+- Torrent controls (pause, resume, reorder, remove, verify, ...) need a
+  signed-in session and, by default (`controlsRequireAdmin: true`), a Jellyfin
+  administrator. Adding downloads, remote Jellyfin sync, sorting, Identify,
+  and Findrr are admin-only. Viewing stays open to every signed-in user.
+- Passwords go straight to Jellyfin over the request and are never persisted
+  or logged. The Jellyfin access token is kept in memory for local library
+  checks and is never written to disk. `jellyfin.apiKey` is an optional
+  fallback for remembered sessions restored after a restart.
+- The session cookie is `HttpOnly` and `SameSite=Lax`. Set `secureCookie` to
+  `true` whenever the app is reached over HTTPS, including through a reverse
+  proxy. The session ID is 32 random bytes.
+- Remember-me sessions persist only hashed IDs. No raw session ID, password,
+  or Jellyfin token is written to `sessions.json`.
+- `/torrentio/api` is a Torznab endpoint protected by `torrentio.apiKey`. Use a
+  long random value. It only searches Torrentio; it cannot control
+  Transmission or read local files.
 - **Transmission must have `rpc-authentication-required` set to `false`** for
-  MediaBridge to connect. Bind MediaBridge to loopback, or put it behind a reverse proxy
-  that requires authentication — do not expose port 9091 directly.
+  MediaBridge to connect. Bind MediaBridge to loopback, or put it behind a
+  reverse proxy that requires authentication - do not expose port 9091
+  directly.
 - Dial Transmission over `127.0.0.1`. Transmission 4 rejects requests whose
   `Host` header is not on its host whitelist with a `421`, so going through a
   public hostname can fail even when the request is local.
-
+- The server is built with Go 1.26.11 and has no third-party Go modules.
+  `govulncheck` reports no known vulnerabilities in the code or standard
+  library.
 ## Third-party code
 
 `app/web/vendor/three.module.min.js` is three.js r160, vendored rather than

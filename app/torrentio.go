@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"fmt"
 	"html"
@@ -454,7 +455,7 @@ func (s *server) handleTorrentio(w http.ResponseWriter, r *http.Request) {
 	if key == "" {
 		key = r.Header.Get("X-Api-Key")
 	}
-	if s.cfg.Torrentio.APIKey == "" || key != s.cfg.Torrentio.APIKey {
+	if s.cfg.Torrentio.APIKey == "" || subtle.ConstantTimeCompare([]byte(key), []byte(s.cfg.Torrentio.APIKey)) != 1 {
 		w.Header().Set("Content-Type", "application/xml; charset=utf-8")
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = io.WriteString(w, `<error code="100" description="Invalid API key"/>`)

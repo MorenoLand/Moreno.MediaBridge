@@ -1605,21 +1605,20 @@ func (s *server) handleHealth(w http.ResponseWriter, r *http.Request) {
 
 	status := map[string]any{
 		"version":      version,
-		"liveSessions": s.sessions.Count(),
 		"jellyfin":     "unknown",
 		"transmission": "unknown",
 	}
 	code := http.StatusOK
 
 	if err := s.jellyfin.Ping(ctx); err != nil {
-		status["jellyfin"] = err.Error()
+		status["jellyfin"] = "unreachable"
 		code = http.StatusServiceUnavailable
 	} else {
 		status["jellyfin"] = "ok"
 	}
 
 	if err := s.transmission.Ping(ctx); err != nil {
-		status["transmission"] = err.Error()
+		status["transmission"] = "unreachable"
 		if code == http.StatusOK {
 			code = http.StatusServiceUnavailable
 		}
