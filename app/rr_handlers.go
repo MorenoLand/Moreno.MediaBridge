@@ -744,6 +744,60 @@ func (s *server) handleRRIndexers(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+func (s *server) handleRRIndexerExport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"indexers": s.indexers.List()})
+}
+
+func (s *server) handleRRIndexerImport(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		Indexers []Indexer `json:"indexers"`
+	}
+	if !decodeJSON(w, r, 2<<20, &body) {
+		return
+	}
+	if len(body.Indexers) == 0 || len(body.Indexers) > 500 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expected 1 to 500 indexers"})
+		return
+	}
+	saved := 0
+	for _, ix := range body.Indexers {
+		ix.ID = strings.TrimSpace(ix.ID)
+		ix.Name = strings.TrimSpace(ix.Name)
+		ix.Kind = strings.ToLower(strings.TrimSpace(ix.Kind))
+		if ix.ID == "" && ix.Name != "" {
+			ix.ID = strings.ToLower(strings.ReplaceAll(ix.Name, " ", "-"))
+		}
+		switch ix.Kind {
+		case "torrentio", "torznab", "newznab", "yts", "apibay", "nyaa":
+		default:
+			continue
+		}
+		if ix.ID == "" || ix.Name == "" {
+			continue
+		}
+		if err := s.indexers.Upsert(ix); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		saved++
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"saved": saved})
+}
+
 func (s *server) handleRRIndexerRemove(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		methodNotAllowed(w, http.MethodPost)
@@ -847,6 +901,8 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 			"autoSearch": s.cfg.RR.AutoSearch, "autoApprove": s.cfg.RR.AutoApprove,
 			"searchIntervalMinutes": s.cfg.RR.SearchIntervalMinutes, "maxGrabs": s.cfg.RR.MaxGrabs,
 			"allowedLanguages": s.cfg.RR.AllowedLanguages, "allowMultiAudio": s.cfg.RR.AllowMultiAudio,
+			"libraryMovies": s.cfg.Library.Movies, "libraryTV": s.cfg.Library.TV, "libraryMode": s.cfg.Library.Mode,
+			"solverEnabled": s.cfg.Solver.Enabled, "solverURL": s.cfg.Solver.URL, "solverTimeoutSeconds": s.cfg.Solver.TimeoutSeconds,
 			"languages": []map[string]string{
 				{"code": "en", "name": "English"}, {"code": "ru", "name": "Russian"},
 				{"code": "uk", "name": "Ukrainian"}, {"code": "fr", "name": "French"},
@@ -878,6 +934,12 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		MaxGrabs              int      `json:"maxGrabs"`
 		AllowedLanguages      []string `json:"allowedLanguages"`
 		AllowMultiAudio       bool     `json:"allowMultiAudio"`
+		LibraryMovies         string   `json:"libraryMovies"`
+		LibraryTV             string   `json:"libraryTV"`
+		LibraryMode           string   `json:"libraryMode"`
+		SolverEnabled         bool     `json:"solverEnabled"`
+		SolverURL             string   `json:"solverURL"`
+		SolverTimeoutSeconds  int      `json:"solverTimeoutSeconds"`
 	}
 	if !decodeJSON(w, r, 32<<10, &body) {
 		return
@@ -922,6 +984,24 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		seen[code] = true
 		languages = append(languages, code)
 	}
+	mode := strings.ToLower(strings.TrimSpace(body.LibraryMode))
+	if mode != "" && mode != "auto" && mode != "local" && mode != "arr" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "libraryMode must be auto, local, or arr"})
+		return
+	}
+	solverURL := strings.TrimSpace(body.SolverURL)
+	if body.SolverEnabled && solverURL == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "solver URL is required when bypass is enabled"})
+		return
+	}
+	timeout := body.SolverTimeoutSeconds
+	if timeout <= 0 {
+		timeout = 60
+	}
+	if timeout < 5 || timeout > 300 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "solver timeout must be between 5 and 300 seconds"})
+		return
+	}
 	s.cfg.RR.Profile = body.Profile
 	s.cfg.RR.MaxResolution = body.MaxResolution
 	s.cfg.RR.MovieMaxSizeGB = body.MovieMaxSizeGB
@@ -933,6 +1013,15 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 	s.cfg.RR.MaxGrabs = body.MaxGrabs
 	s.cfg.RR.AllowedLanguages = languages
 	s.cfg.RR.AllowMultiAudio = body.AllowMultiAudio
+	s.cfg.Library.Movies = strings.TrimSpace(body.LibraryMovies)
+	s.cfg.Library.TV = strings.TrimSpace(body.LibraryTV)
+	if mode != "" {
+		s.cfg.Library.Mode = mode
+	}
+	s.cfg.Solver.Enabled = body.SolverEnabled
+	s.cfg.Solver.URL = solverURL
+	s.cfg.Solver.TimeoutSeconds = timeout
+	activeSolver = newSolverClient(s.cfg.Solver)
 	if s.configFile != "" {
 		if err := saveJSON(s.configFile, s.cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

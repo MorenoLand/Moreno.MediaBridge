@@ -3232,6 +3232,9 @@ body.is-embedded .login-wrap {
 }
 .rr-sort option { background: #1b1f28; color: var(--text); }
 .rr-hint { margin: 0 0 12px; color: var(--muted); font-size: 11.5px; }
+.rr-index-tools { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; flex-wrap: wrap; }
+.rr-index-tools > div { display: flex; gap: 8px; }
+.rr-index-tools .rr-hint { margin: 0; }
 .rr-section { margin-bottom: 18px; }
 .rr-section-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
 .rr-body:has(.rr-remote) { padding: 0; overflow: hidden; }

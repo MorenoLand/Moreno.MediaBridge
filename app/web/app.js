@@ -7752,6 +7752,20 @@ async function mbRenderSettings() {
     </section>
     <section class="rr-form">
       <div class="rr-form-head">
+        <div><h3>Library folders</h3><p>Where movies and TV are placed after download</p></div>
+      </div>
+      <label class="wide">Movies root<input name="libraryMovies" value="${mbEscape(data.libraryMovies || "")}" placeholder="F:\\Videos\\Movies"></label>
+      <label class="wide">TV root<input name="libraryTV" value="${mbEscape(data.libraryTV || "")}" placeholder="F:\\Videos\\TV"></label>
+      <label>Library mode
+        <select name="libraryMode">
+          <option value="auto"${(data.libraryMode || "auto") === "auto" ? " selected" : ""}>Auto</option>
+          <option value="local"${data.libraryMode === "local" ? " selected" : ""}>Local sorting</option>
+          <option value="arr"${data.libraryMode === "arr" ? " selected" : ""}>Legacy arrs</option>
+        </select>
+      </label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
         <div><h3>Languages</h3><p>Reject release names tagged with audio you do not want; nothing selected means any language</p></div>
       </div>
       <div class="rr-languages wide">${languages.map((lang) => `<label class="rr-check"><input type="checkbox" name="language" value="${mbEscape(lang.code)}"${allowed.has(lang.code) ? " checked" : ""}> ${mbEscape(lang.name)}</label>`).join("")}</div>
@@ -7765,6 +7779,14 @@ async function mbRenderSettings() {
       <label class="rr-check"><input type="checkbox" name="autoApprove"${data.autoApprove ? " checked" : ""}> Auto-approve requests</label>
       <label>Search interval (minutes)<input type="number" name="searchIntervalMinutes" min="1" step="1" value="${data.searchIntervalMinutes || 30}"></label>
       <label>Max grabs per pass<input type="number" name="maxGrabs" min="1" step="1" value="${data.maxGrabs || 3}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Anti-bot bypass</h3><p>FlareSolverr or Byparr for indexers behind Cloudflare</p></div>
+      </div>
+      <label class="rr-check wide"><input type="checkbox" name="solverEnabled"${data.solverEnabled ? " checked" : ""}> Enable bypass</label>
+      <label class="wide">Solver URL<input name="solverURL" value="${mbEscape(data.solverURL || "http://127.0.0.1:8191")}"></label>
+      <label>Solver timeout (seconds)<input type="number" name="solverTimeoutSeconds" min="5" max="300" step="5" value="${data.solverTimeoutSeconds || 60}"></label>
     </section>
     <section class="rr-form">
       <div class="rr-form-head">
@@ -7800,6 +7822,12 @@ async function mbRenderSettings() {
           maxGrabs: parseInt(fd.get("maxGrabs"), 10) || 3,
           allowedLanguages: [...form.querySelectorAll('input[name="language"]:checked')].map((input) => input.value),
           allowMultiAudio: fd.get("allowMultiAudio") === "on",
+          libraryMovies: fd.get("libraryMovies"),
+          libraryTV: fd.get("libraryTV"),
+          libraryMode: fd.get("libraryMode"),
+          solverEnabled: fd.get("solverEnabled") === "on",
+          solverURL: fd.get("solverURL"),
+          solverTimeoutSeconds: parseInt(fd.get("solverTimeoutSeconds"), 10) || 60,
         }),
       });
       mbSay("Settings saved");
@@ -7861,8 +7889,31 @@ async function mbRenderIndexers() {
         <div class="rr-form-actions"><button type="submit" class="primary-btn">Add indexer</button></div>
       </form>`
     : "";
-  const bypass = `<p class="rr-hint">Anti-bot bypass: ${data.solver ? "FlareSolverr/Byparr connected" : "off — set solver.enabled in config.json"}</p>`;
-  mbBody.innerHTML = form + bypass + (rows || `<p class="rr-empty">No indexers configured.</p>`);  const elForm = document.getElementById("rr-index-form");
+  const tools = isAdmin ? `<div class="rr-index-tools"><span class="rr-hint">Import or export the indexer list as JSON</span><div><button type="button" id="rr-index-export" class="ghost-btn">Export</button><button type="button" id="rr-index-import" class="ghost-btn">Import</button><input id="rr-index-file" type="file" accept=".json,application/json" hidden></div></div>` : "";
+  mbBody.innerHTML = form + tools + (rows || `<p class="rr-empty">No indexers configured.</p>`);
+  document.getElementById("rr-index-export")?.addEventListener("click", async () => {
+    try {
+      const data = await api("api/rr/indexers/export");
+      const blob = new Blob([JSON.stringify(data.indexers || [], null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "mediabridge-indexers.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (err) { mbSay(err.message, true); }
+  });
+  document.getElementById("rr-index-import")?.addEventListener("click", () => document.getElementById("rr-index-file").click());
+  document.getElementById("rr-index-file")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const indexers = Array.isArray(parsed) ? parsed : parsed.indexers || [];
+      const res = await api("api/rr/indexers/import", { method: "POST", body: JSON.stringify({ indexers }) });
+      mbSay(`Imported ${res.saved || 0} indexers`);
+      await mbRenderIndexers();
+    } catch (err) { mbSay(err.message, true); }
+  });
   if (elForm) {
     elForm.addEventListener("submit", async (ev) => {
       ev.preventDefault();

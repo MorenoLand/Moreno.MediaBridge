@@ -183,6 +183,27 @@ func TestRRUserPolicySaves(t *testing.T) {
 	}
 }
 
+func TestRRIndexerImport(t *testing.T) {
+	srv, cookies := testHandlerServer(t, true)
+	body := `{"indexers":[{"id":"custom","name":"Custom","kind":"torznab","url":"http://indexer.test","apiPath":"/api","enabled":true}]}`
+	req := httptest.NewRequest(http.MethodPost, "/api/rr/indexers/import", strings.NewReader(body))
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleRRIndexerImport(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body.String())
+	}
+	found := false
+	for _, ix := range srv.indexers.List() {
+		if ix.ID == "custom" && ix.URL == "http://indexer.test" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("imported indexer missing")
+	}
+}
+
 func TestRRIndexerAdminOnly(t *testing.T) {
 	srv, cookies := testHandlerServer(t, false)
 	body := `{"name":"Custom","kind":"torznab","url":"http://indexer.test","apiPath":"/api","enabled":true}`
