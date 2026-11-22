@@ -60,7 +60,7 @@ func TestRRCatalogAndWantedUseJellyfinAvailability(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := srv.catalog.Upsert(CatalogItem{
-		ID: "tv:20", MediaType: "tv", TMDBID: 20, Title: "Short Show", Monitored: true,
+		ID: "tv:20", MediaType: "tv", TMDBID: 20, Title: "Short Show", Monitored: true, Source: "native",
 		Seasons: []CatalogSeason{{Number: 1, Monitored: true, Episodes: 5, Aired: true}},
 	}); err != nil {
 		t.Fatal(err)

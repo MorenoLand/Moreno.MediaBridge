@@ -332,7 +332,10 @@ func (s *server) handleRRWanted(w http.ResponseWriter, r *http.Request) {
 	}
 	var wanted []CatalogView
 	for _, item := range s.catalog.List() {
-		if !item.Monitored {
+		// Imported arr catalogs keep their monitored flags, but they are not
+		// things this app decided to want. Only native adds and approved
+		// requests belong on the Wanted screen.
+		if !item.Monitored || item.Source != "native" {
 			continue
 		}
 		view := s.catalogView(ctx, item, lib)

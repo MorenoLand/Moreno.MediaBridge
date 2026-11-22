@@ -7183,7 +7183,7 @@ const mbBody = document.getElementById("rr-body");
 const mbMsg = document.getElementById("rr-msg");
 const mbTitles = {
   library: ["Library", "Search TMDB or browse the monitored catalog"],
-  wanted: ["Wanted", "Monitored titles still missing from Jellyfin"],
+  wanted: ["Wanted", "Titles added in MediaBridge that Jellyfin does not have yet"],
   requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
   downloads: ["Downloads", "Grabs started by MediaBridge and their import state"],
   indexers: ["Indexers", "Sources used for every release search"],
