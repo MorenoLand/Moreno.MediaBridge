@@ -3409,3 +3409,41 @@ body.is-embedded .login-wrap {
   .rr-side-foot .ghost-btn { width: auto; white-space: nowrap; }
   .rr-main { padding: 14px 14px 0; }
 }
+
+.sort-root { display: flex; gap: 8px; }
+.sort-root-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 8px 10px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.sort-root-input:focus { outline: none; border-color: var(--accent); }
+.sort-tree-list { display: flex; flex-direction: column; gap: 8px; }
+.sort-tree {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+.sort-tree-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.sort-tree-head::-webkit-details-marker { display: none; }
+.sort-tree-head::before { content: "▸"; color: var(--muted); font-size: 11px; transition: transform 0.15s; }
+.sort-tree[open] .sort-tree-head::before { transform: rotate(90deg); }
+.sort-tree-title { flex: 1; min-width: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.sort-tree-badge { color: var(--accent); font-size: 10.5px; }
+.sort-tree-count { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.sort-tree-body { padding: 0 12px 10px; display: flex; flex-direction: column; gap: 4px; }
+.sort-tree-row { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.sort-tree-ep { flex: none; min-width: 52px; color: var(--accent); font-size: 11px; }
+.sort-tree-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }

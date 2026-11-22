@@ -1404,8 +1404,9 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		ID  int64  `json:"id"`
-		Arr string `json:"arr"`
+		ID       int64  `json:"id"`
+		Arr      string `json:"arr"`
+		DestRoot string `json:"destRoot"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -1433,6 +1434,12 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		log.Printf("sort preview %d: %v", req.ID, err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
+	}
+	if req.DestRoot != "" && s.useLocalSort() {
+		if err := remapSortRoot(&preview, s.cfg.Library, req.DestRoot); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, preview)
 }

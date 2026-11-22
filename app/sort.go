@@ -828,10 +828,42 @@ func localSortPreview(td TorrentDetails, lib LibraryConfig) (SortPreview, error)
 	return preview, nil
 }
 
+func remapSortRoot(preview *SortPreview, lib LibraryConfig, root string) error {
+	root = filepath.Clean(strings.TrimSpace(root))
+	if root == "." || !filepath.IsAbs(root) {
+		return errors.New("destination must be an absolute path")
+	}
+	if err := os.MkdirAll(root, 0755); err != nil {
+		return fmt.Errorf("destination: %w", err)
+	}
+	for i := range preview.Matches {
+		m := &preview.Matches[i]
+		base := lib.Movies
+		if m.MediaType == "episode" {
+			base = lib.TV
+		}
+		base = strings.TrimSpace(base)
+		if base == "" || m.DestFolder == "" {
+			continue
+		}
+		rel, err := filepath.Rel(filepath.Clean(base), m.DestFolder)
+		if err != nil || strings.HasPrefix(rel, "..") {
+			rel = filepath.Base(m.DestFolder)
+		}
+		m.DestFolder = filepath.Join(root, rel)
+	}
+	return nil
+}
+
 func localSortApply(ctx context.Context, td TorrentDetails, req SortApplyRequest, lib LibraryConfig) (SortResult, error) {
 	preview, err := localSortPreview(td, lib)
 	if err != nil {
 		return SortResult{}, err
+	}
+	if req.DestRoot != "" {
+		if err := remapSortRoot(&preview, lib, req.DestRoot); err != nil {
+			return SortResult{}, err
+		}
 	}
 	if preview.Error != "" {
 		return SortResult{}, errors.New(preview.Error)
@@ -1161,6 +1193,8 @@ type SortApplyRequest struct {
 	IncludeSubtitle bool `json:"includeSubtitle"`
 	RemoveTorrent   bool `json:"removeTorrent"`
 	DeleteData      bool `json:"deleteData"`
+	// DestRoot overrides the configured library root for this sort only.
+	DestRoot string `json:"destRoot"`
 }
 
 // SortMove is one file that ended up somewhere new.

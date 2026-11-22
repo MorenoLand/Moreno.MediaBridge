@@ -267,8 +267,9 @@ func (s *server) handleRemoteSort(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		BatchID string `json:"batchId"`
-		Arr     string `json:"arr"`
+		BatchID  string `json:"batchId"`
+		Arr      string `json:"arr"`
+		DestRoot string `json:"destRoot"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -285,6 +286,12 @@ func (s *server) handleRemoteSort(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
+	}
+	if req.DestRoot != "" && s.useLocalSort() {
+		if err := remapSortRoot(&preview, s.cfg.Library, req.DestRoot); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, preview)
 }

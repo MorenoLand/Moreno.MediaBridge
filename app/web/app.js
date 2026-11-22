@@ -6098,6 +6098,7 @@ async function openSort(id) {
     deleteData: true,
     override: false,
     copy: false,
+    destRoot: "",
     done: false,
   };
   el.sortModal.hidden = false;
@@ -6134,6 +6135,7 @@ async function openRemoteSort(b) {
     deleteData: false,
     override: !!b.replace,
     copy: false,
+    destRoot: "",
     done: false,
   };
   el.sortModal.hidden = false;
@@ -6157,7 +6159,7 @@ async function loadSort() {
   try {
     const p = await api(st.remoteBatchId ? "api/remote/batches/sort" : "api/torrent/sort", {
       method: "POST",
-      body: JSON.stringify(st.remoteBatchId ? { batchId: st.remoteBatchId, arr: st.arr || "" } : { id: st.id, arr: st.arr || "" }),
+      body: JSON.stringify(st.remoteBatchId ? { batchId: st.remoteBatchId, arr: st.arr || "", destRoot: st.destRoot } : { id: st.id, arr: st.arr || "", destRoot: st.destRoot }),
     });
     if (sortState !== st || token !== sortToken) return;
     sortState.done = false;
@@ -6258,6 +6260,40 @@ function renderSort() {
     return;
   }
 
+  if (p.arr === "local") {
+    const sec = sortNode("section", "sort-sec sort-dest-sec");
+    sec.appendChild(sortNode("h3", null, "Save to"));
+    const row = sortNode("div", "sort-root");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "sort-root-input";
+    input.value = st.destRoot || "";
+    input.placeholder = "Default library root";
+    input.spellcheck = false;
+    const commit = () => {
+      const value = input.value.trim();
+      if (value === st.destRoot) return;
+      st.destRoot = value;
+      loadSort();
+    };
+    input.addEventListener("change", commit);
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); commit(); }
+    });
+    row.appendChild(input);
+    const reset = sortNode("button", "ghost-btn", "Default");
+    reset.type = "button";
+    reset.addEventListener("click", () => {
+      if (!st.destRoot) return;
+      st.destRoot = "";
+      loadSort();
+    });
+    row.appendChild(reset);
+    sec.appendChild(row);
+    sec.appendChild(sortNode("p", "sort-facts", "Applies to every file in this download. Leave blank for the configured library root."));
+    el.sortBody.appendChild(sec);
+  }
+
   // What the download holds: the videos, the subtitles, and the junk that
   // stays behind.
   const files = p.files || [];
@@ -6301,7 +6337,7 @@ function renderSort() {
   if (matches.length) {
     const sec = sortNode("section", "sort-sec");
     sec.appendChild(sortNode("h3", null, "Where it goes"));
-    for (const m of matches) sec.appendChild(sortMatchCard(st, m));
+    sec.appendChild(sortTree(st, matches));
     el.sortBody.appendChild(sec);
   }
 
@@ -6358,6 +6394,61 @@ function renderSort() {
   el.sortApply.textContent = plan.engine === "move" ? "Force move" : "Import";
   el.sortMsg.textContent = "";
   el.sortMsg.className = "sort-msg";
+}
+
+function sortTree(st, matches) {
+  const groups = new Map();
+  for (const m of matches) {
+    const key = m.mediaType === "episode"
+      ? `tv|${m.title}|${m.seasonNumber || 0}`
+      : `movie|${m.title}|${m.year || 0}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  const wrap = sortNode("div", "sort-tree-list");
+  for (const list of groups.values()) {
+    const first = list[0];
+    const details = document.createElement("details");
+    details.className = "sort-tree";
+    details.open = true;
+    const summary = document.createElement("summary");
+    summary.className = "sort-tree-head";
+    const title = first.title ? first.title + (first.year ? ` (${first.year})` : "") : first.name;
+    summary.appendChild(sortNode("span", "sort-tree-title", title));
+    if (first.mediaType === "episode") {
+      summary.appendChild(sortNode("span", "sort-tree-badge", `S${String(first.seasonNumber || 0).padStart(2, "0")}`));
+    }
+    summary.appendChild(sortNode("span", "sort-tree-count", `${list.length} file${list.length === 1 ? "" : "s"}`));
+    details.appendChild(summary);
+    const body = sortNode("div", "sort-tree-body");
+    if (first.destFolder) body.appendChild(sortDestLine("into", first.destFolder));
+    for (const m of list) body.appendChild(sortMatchRow(st, m));
+    details.appendChild(body);
+    wrap.appendChild(details);
+  }
+  return wrap;
+}
+
+function sortMatchRow(st, m) {
+  const row = sortNode("div", "sort-tree-row");
+  const tag = m.mediaType === "episode" ? (m.episodeLabel || "Episode") : "Movie";
+  row.appendChild(sortNode("span", "sort-tree-ep", tag));
+  const main = sortNode("div", "sort-tree-main");
+  main.appendChild(sortNode("span", "sort-file-name", m.finalName || m.name));
+  const facts = [];
+  if (m.qualityName) facts.push(m.qualityName);
+  if (m.languageNames && m.languageNames.length) facts.push(m.languageNames.join(", "));
+  if (m.releaseGroup) facts.push(m.releaseGroup);
+  if (facts.length) main.appendChild(sortNode("span", "sort-facts", facts.join(" · ")));
+  row.appendChild(main);
+  if (m.destExists) {
+    row.appendChild(sortNode("span", "sort-warn", `already there · ${m.destExistingName || ""}`));
+  } else if (!m.matched) {
+    row.appendChild(sortNode("span", "sort-warn", `${arrName(st.preview.arr)} does not know this title`));
+  } else if (m.blocked) {
+    row.appendChild(sortNode("span", "sort-warn", sortRejection(m) || "blocked"));
+  }
+  return row;
 }
 
 function sortMatchCard(st, m) {
@@ -6420,6 +6511,7 @@ async function applySort() {
     includeSubtitle: st.subSel.size > 0,
     removeTorrent: !st.remoteBatchId && st.remove && !st.copy,
     deleteData: !st.remoteBatchId && st.remove && !st.copy && st.deleteData,
+    destRoot: st.destRoot,
   };
   const sortPath = st.remoteBatchId
     ? `api/remote/batches/sort/apply?batchId=${encodeURIComponent(st.remoteBatchId)}`
