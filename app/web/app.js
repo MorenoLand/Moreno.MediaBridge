@@ -5222,12 +5222,20 @@ function renderRemoteBrowse() {
   });
   crumb.appendChild(back);
   if (remoteState.view) {
+    const view = remoteState.view;
     crumb.appendChild(remoteNode("span", "remote-crumb-sep", "/"));
-    crumb.appendChild(remoteNode("span", "remote-crumb-now", remoteState.view.name));
+    const viewCrumb = remoteNode("button", "remote-crumb-btn", view.name);
+    viewCrumb.type = "button";
+    viewCrumb.addEventListener("click", () => void loadRemoteItems(view));
+    crumb.appendChild(viewCrumb);
   }
   if (remoteState.series) {
+    const series = remoteState.series;
     crumb.appendChild(remoteNode("span", "remote-crumb-sep", "/"));
-    crumb.appendChild(remoteNode("span", "remote-crumb-now", remoteState.series.name));
+    const seriesCrumb = remoteNode("button", "remote-crumb-btn", series.name);
+    seriesCrumb.type = "button";
+    seriesCrumb.addEventListener("click", () => void loadRemoteSeasons(series));
+    crumb.appendChild(seriesCrumb);
   }
   b.appendChild(crumb);
 
