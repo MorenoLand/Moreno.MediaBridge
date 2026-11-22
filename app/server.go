@@ -72,6 +72,7 @@ type server struct {
 	requests     *RequestStore
 	downloads    *DownloadStore
 	userPolicies *UserPolicyStore
+	imageCache   *ImageCache
 	libMu        sync.Mutex
 	libSnap      *librarySnapshot
 	configFile   string
@@ -290,6 +291,7 @@ func Run() {
 		downloadsFile = filepath.Join(dir, "downloads.json")
 		usersFile = filepath.Join(dir, "users.json")
 	}
+	imageCache := newImageCache(filepath.Join(dir, "image-cache"), cfg.Cache.ThumbnailMaxMB)
 	logPath := cfg.LogFile
 	if logPath == "" {
 		logPath = filepath.Join(dir, "mediabridge.log")
@@ -340,6 +342,7 @@ func Run() {
 		requests:     requests,
 		downloads:    downloads,
 		userPolicies: userPolicies,
+		imageCache:   imageCache,
 		secureCookie: cfg.SecureCookie,
 		bgPool:       backgroundPoolFor(cfg.LoginBackground),
 		assetV:       assetVersion(),
@@ -471,6 +474,7 @@ func Run() {
 	mux.HandleFunc("/api/rr/search", srv.handleRRSearch)
 	mux.HandleFunc("/api/rr/requests", srv.handleRRRequests)
 	mux.HandleFunc("/api/rr/title", srv.handleRRTitle)
+	mux.HandleFunc("/api/rr/person", srv.handleRRPerson)
 	mux.HandleFunc("/api/rr/requests/remove", srv.handleRRRequestRemove)
 	mux.HandleFunc("/api/rr/requests/status", srv.handleRRRequestStatus)
 	mux.HandleFunc("/api/rr/downloads", srv.handleRRDownloads)

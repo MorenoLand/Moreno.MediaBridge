@@ -390,6 +390,15 @@ func (s *server) handleRemoteImage(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
+	cacheKey := imageCacheKey(acc.ID, item, kind)
+	if s.imageCache != nil {
+		if data, ok := s.imageCache.Get(cacheKey); ok {
+			w.Header().Set("Content-Type", http.DetectContentType(data))
+			w.Header().Set("Cache-Control", "private, max-age=86400")
+			_, _ = w.Write(data)
+			return
+		}
+	}
 	max := "maxHeight=300&quality=80"
 	if kind == "Backdrop" {
 		max = "maxWidth=1200&quality=80"
@@ -414,8 +423,16 @@ func (s *server) handleRemoteImage(w http.ResponseWriter, r *http.Request) {
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", ct)
 	}
-	w.Header().Set("Cache-Control", "private, max-age=300")
-	_, _ = io.Copy(w, resp.Body)
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	data, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if readErr != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if s.imageCache != nil {
+		s.imageCache.Put(cacheKey, data)
+	}
+	_, _ = w.Write(data)
 }
 
 func (s *server) handleRemoteRoot(w http.ResponseWriter, r *http.Request) {

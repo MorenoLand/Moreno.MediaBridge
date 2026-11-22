@@ -51,6 +51,16 @@ func (s *server) searchTorrentio(ctx context.Context, ix Indexer, q SearchQuery)
 		imdb = torrentioResolveImdb(ctx, cfg, q.Title, kind, strconv.Itoa(q.Year))
 	}
 	if imdb == "" {
+		other := "series"
+		if kind == "series" {
+			other = "movie"
+		}
+		imdb = torrentioResolveImdb(ctx, cfg, q.Title, other, strconv.Itoa(q.Year))
+		if imdb != "" {
+			kind = other
+		}
+	}
+	if imdb == "" {
 		return nil, errors.New("no IMDb match")
 	}
 	season, episode := "1", "1"

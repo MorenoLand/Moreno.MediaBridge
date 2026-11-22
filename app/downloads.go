@@ -342,6 +342,7 @@ func (s *server) rrAutoSearch(ctx context.Context) {
 }
 
 func (s *server) findForItem(ctx context.Context, item CatalogItem, season, episode int, lib *librarySnapshot) (Release, bool) {
+	item = s.ensureIMDB(ctx, item)
 	q := SearchQuery{
 		Title: item.Title, MediaType: item.MediaType, Year: item.Year,
 		IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: season, Episode: episode,

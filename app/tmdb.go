@@ -328,6 +328,8 @@ type tmdbSearchResult struct {
 	ReleaseDate      string  `json:"release_date"`
 	FirstAirDate     string  `json:"first_air_date"`
 	VoteCount        int     `json:"vote_count"`
+	Popularity       float64 `json:"popularity"`
+	Character        string  `json:"character"`
 	VoteAverage      float64 `json:"vote_average"`
 	GenreIDs         []int   `json:"genre_ids"`
 	OriginalLanguage string  `json:"original_language"`

@@ -122,6 +122,7 @@ Everything lives in `config.json` next to the binary. Copy
 | `webhook.enabled` | `false` | POST request lifecycle events to one endpoint. |
 | `webhook.url` | *(none)* | Webhook receiver URL. |
 | `webhook.events` | `[]` | `pending`, `approved`, `available`, `declined`, `failed`; empty means all. |
+| `cache.thumbnailMaxMB` | `512` | On-disk cap for cached remote Jellyfin thumbnails. `0` disables. |
 
 Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 `MEDIABRIDGE_JELLYFIN_URL`, `MEDIABRIDGE_JELLYFIN_DEVICE_ID`,

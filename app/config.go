@@ -70,6 +70,13 @@ type Config struct {
 	Solver SolverConfig `json:"solver"`
 	// Webhook posts request lifecycle events to one endpoint.
 	Webhook WebhookConfig `json:"webhook"`
+	// Cache caps the on-disk thumbnail cache.
+	Cache CacheConfig `json:"cache"`
+}
+
+// CacheConfig controls the local thumbnail cache.
+type CacheConfig struct {
+	ThumbnailMaxMB int `json:"thumbnailMaxMB"`
 }
 
 // WebhookConfig is the optional outbound event hook.
@@ -212,6 +219,7 @@ func defaultConfig() Config {
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
 		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p", BlockAdult: true},
 		Solver:                SolverConfig{URL: "http://127.0.0.1:8191", TimeoutSeconds: 60},
+		Cache:                 CacheConfig{ThumbnailMaxMB: 512},
 	}
 }
 

@@ -373,6 +373,7 @@ func (s *server) handleRRReleases(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not in catalog"})
 			return
 		}
+		item = s.ensureIMDB(ctx, item)
 		q = SearchQuery{
 			Title: item.Title, MediaType: item.MediaType, Year: item.Year,
 			IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: season, Episode: episode,
@@ -918,7 +919,7 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 			"libraryMovies": s.cfg.Library.Movies, "libraryTV": s.cfg.Library.TV, "libraryMode": s.cfg.Library.Mode,
 			"solverEnabled": s.cfg.Solver.Enabled, "solverURL": s.cfg.Solver.URL, "solverTimeoutSeconds": s.cfg.Solver.TimeoutSeconds,
 			"webhookEnabled": s.cfg.Webhook.Enabled, "webhookURL": s.cfg.Webhook.URL, "webhookEvents": s.cfg.Webhook.Events,
-			"webhookEventNames": webhookEventNames,
+			"webhookEventNames": webhookEventNames, "thumbnailMaxMB": s.cfg.Cache.ThumbnailMaxMB,
 			"languages": []map[string]string{
 				{"code": "en", "name": "English"}, {"code": "ru", "name": "Russian"},
 				{"code": "uk", "name": "Ukrainian"}, {"code": "fr", "name": "French"},
@@ -960,6 +961,7 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		WebhookEnabled        bool     `json:"webhookEnabled"`
 		WebhookURL            string   `json:"webhookURL"`
 		WebhookEvents         []string `json:"webhookEvents"`
+		ThumbnailMaxMB        int      `json:"thumbnailMaxMB"`
 	}
 	if !decodeJSON(w, r, 32<<10, &body) {
 		return
@@ -1027,6 +1029,10 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "webhook URL must be http or https"})
 		return
 	}
+	if body.ThumbnailMaxMB < 0 || body.ThumbnailMaxMB > 102400 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "thumbnail cache must be between 0 and 102400 MB"})
+		return
+	}
 	eventNames := map[string]bool{}
 	for _, name := range webhookEventNames {
 		eventNames[name] = true
@@ -1069,6 +1075,10 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Webhook.Enabled = body.WebhookEnabled
 	s.cfg.Webhook.URL = webhookURL
 	s.cfg.Webhook.Events = webhookEvents
+	s.cfg.Cache.ThumbnailMaxMB = body.ThumbnailMaxMB
+	if s.imageCache != nil {
+		s.imageCache.SetLimit(body.ThumbnailMaxMB)
+	}
 	if s.configFile != "" {
 		if err := saveJSON(s.configFile, s.cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})

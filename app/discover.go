@@ -4,13 +4,16 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
 // CastMember is one billed actor in the detail panel.
 type CastMember struct {
+	ID        int64  `json:"id"`
 	Name      string `json:"name"`
 	Character string `json:"character,omitempty"`
 	Photo     string `json:"photo,omitempty"`
@@ -84,7 +87,7 @@ func (t *TMDBClient) TitleDetail(ctx context.Context, mediaType string, id int64
 			break
 		}
 		detail.Cast = append(detail.Cast, CastMember{
-			Name: member.Name, Character: member.Character,
+			ID: member.ID, Name: member.Name, Character: member.Character,
 			Photo: PosterURL(member.ProfilePath, "w185"),
 		})
 	}
@@ -110,6 +113,137 @@ func (t *TMDBClient) TitleDetail(ctx context.Context, mediaType string, id int64
 		}
 	}
 	return detail, nil
+}
+
+// IMDBID resolves a TMDB title's IMDb id, which Torrentio requires.
+func (t *TMDBClient) IMDBID(ctx context.Context, mediaType string, id int64) (string, error) {
+	if mediaType != "tv" {
+		mediaType = "movie"
+	}
+	var doc struct {
+		IMDB string `json:"imdb_id"`
+	}
+	if err := t.getJSON(ctx, fmt.Sprintf("/%s/%d/external_ids", mediaType, id), &doc); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(doc.IMDB), nil
+}
+
+// ensureIMDB fills a missing catalog IMDb id from TMDB and saves it.
+func (s *server) ensureIMDB(ctx context.Context, item CatalogItem) CatalogItem {
+	if item.IMDBID != "" || item.TMDBID <= 0 {
+		return item
+	}
+	imdb, err := s.tmdb.IMDBID(ctx, item.MediaType, item.TMDBID)
+	if err != nil || imdb == "" {
+		return item
+	}
+	item.IMDBID = imdb
+	_, _ = s.catalog.Update(item.ID, func(saved *CatalogItem) { saved.IMDBID = imdb })
+	return item
+}
+
+// PersonCredit is one acting credit in the person view.
+type PersonCredit struct {
+	TitleResult
+	Character  string  `json:"character,omitempty"`
+	Popularity float64 `json:"popularity"`
+	CatalogID  string  `json:"catalogId,omitempty"`
+	Available  bool    `json:"available"`
+}
+
+// PersonDetail is the actor page payload.
+type PersonDetail struct {
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Biography  string         `json:"biography,omitempty"`
+	Photo      string         `json:"photo,omitempty"`
+	Birthday   string         `json:"birthday,omitempty"`
+	Place      string         `json:"placeOfBirth,omitempty"`
+	Department string         `json:"knownFor,omitempty"`
+	Credits    []PersonCredit `json:"credits"`
+}
+
+func (t *TMDBClient) Person(ctx context.Context, id int64) (PersonDetail, error) {
+	var doc struct {
+		ID                 int64  `json:"id"`
+		Name               string `json:"name"`
+		Biography          string `json:"biography"`
+		ProfilePath        string `json:"profile_path"`
+		Birthday           string `json:"birthday"`
+		PlaceOfBirth       string `json:"place_of_birth"`
+		KnownForDepartment string `json:"known_for_department"`
+		CombinedCredits    struct {
+			Cast []tmdbSearchResult `json:"cast"`
+		} `json:"combined_credits"`
+	}
+	if err := t.getJSON(ctx, fmt.Sprintf("/person/%d?append_to_response=combined_credits", id), &doc); err != nil {
+		return PersonDetail{}, err
+	}
+	detail := PersonDetail{
+		ID: doc.ID, Name: doc.Name, Biography: doc.Biography,
+		Photo: PosterURL(doc.ProfilePath, "w342"), Birthday: doc.Birthday,
+		Place: doc.PlaceOfBirth, Department: doc.KnownForDepartment,
+	}
+	seen := map[string]bool{}
+	for _, credit := range doc.CombinedCredits.Cast {
+		kind := credit.MediaType
+		if kind != "movie" && kind != "tv" {
+			continue
+		}
+		key := fmt.Sprintf("%s:%d", kind, credit.ID)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		detail.Credits = append(detail.Credits, PersonCredit{
+			TitleResult: titleResult(credit, kind),
+			Character:   credit.Character,
+			Popularity:  credit.Popularity,
+		})
+	}
+	sort.SliceStable(detail.Credits, func(i, j int) bool {
+		return detail.Credits[i].Popularity > detail.Credits[j].Popularity
+	})
+	if len(detail.Credits) > 300 {
+		detail.Credits = detail.Credits[:300]
+	}
+	return detail, nil
+}
+
+func (s *server) handleRRPerson(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	person, err := s.tmdb.Person(ctx, id)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	catalog := map[string]CatalogItem{}
+	for _, item := range s.catalog.List() {
+		catalog[item.ID] = item
+	}
+	for i := range person.Credits {
+		credit := &person.Credits[i]
+		key := fmt.Sprintf("%s:%d", credit.MediaType, credit.ID)
+		if item, found := catalog[key]; found {
+			credit.CatalogID = item.ID
+			credit.Available = s.catalogView(ctx, item, nil).Available
+		}
+	}
+	writeJSON(w, http.StatusOK, person)
 }
 
 func (s *server) handleRRTitle(w http.ResponseWriter, r *http.Request) {

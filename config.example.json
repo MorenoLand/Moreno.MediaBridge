@@ -67,6 +67,9 @@
                     "enabled":  false,
                     "url":  "",
                     "events":  []
-                }
+                },
+    "cache":  {
+                  "thumbnailMaxMB":  512
+              }
 }
 

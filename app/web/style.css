@@ -3368,6 +3368,8 @@ body.is-embedded .login-wrap {
 .rr-detail-facts { margin: 8px 0 0; color: var(--muted); font-size: 12px; }
 .rr-cast { display: flex; flex-wrap: wrap; gap: 10px; }
 .rr-cast-card { width: 92px; text-align: center; font-size: 11px; }
+.rr-cast-card.link { cursor: pointer; }
+.rr-cast-card.link:hover .rr-cast-name { color: var(--accent); }
 .rr-cast-card img, .rr-cast-photo { display: block; width: 64px; height: 64px; margin: 0 auto 5px; border-radius: 50%; object-fit: cover; background: rgba(255, 255, 255, 0.06); }
 .rr-cast-name { display: block; color: var(--text); }
 .rr-cast-role { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.2; }
@@ -3375,6 +3377,11 @@ body.is-embedded .login-wrap {
 .rr-season-row { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(15, 19, 26, 0.65); }
 .rr-season-num { font-weight: 600; min-width: 38px; }
 .rr-season-meta { flex: 1; color: var(--muted); font-size: 12px; }
+.rr-person-head { display: flex; gap: 20px; padding: 18px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255, 255, 255, 0.025); }
+.rr-person-photo { flex: none; width: 150px; height: 150px; border-radius: 50%; overflow: hidden; background: rgba(255, 255, 255, 0.06); }
+.rr-person-photo img { width: 100%; height: 100%; object-fit: cover; }
+.rr-person-info { flex: 1; min-width: 0; }
+.rr-person-info h2 { margin: 0 0 4px; font-size: 22px; }
 @media (max-width: 720px) {
   .rr-detail-hero { flex-direction: column; }
   .rr-detail-poster img, .rr-detail-poster .rr-poster { width: 110px; height: 165px; }

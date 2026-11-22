@@ -24,6 +24,7 @@
 /indexers.json.tmp
 /users.json
 /users.json.tmp
+/image-cache/
 
 # Build output
 /mediabridge.exe

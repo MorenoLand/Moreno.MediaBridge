@@ -7405,9 +7405,10 @@ function mbReleaseRow(item) {
   </div>`;
 }
 
-async function mbOpenTitle(mediaType, id) {
+async function mbOpenTitle(mediaType, id, fromPerson) {
   mbLib.returnTab = mbLib.tab || "discover";
   mbLib.currentTitle = { mediaType, id };
+  mbLib.titleFromPerson = fromPerson || 0;
   mbSetCount("");
   mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
   try {
@@ -7458,7 +7459,7 @@ async function mbOpenTitle(mediaType, id) {
       </section>` : ""}
       ${(d.cast || []).length ? `<section class="rr-detail-section">
         <h3 class="rr-section-title">Cast</h3>
-        <div class="rr-cast">${d.cast.map((member) => `<div class="rr-cast-card">
+        <div class="rr-cast">${d.cast.map((member) => `<div class="rr-cast-card link" data-person-id="${member.id}">
           ${member.photo ? `<img loading="lazy" src="${mbEscape(member.photo)}" alt="">` : `<span class="rr-cast-photo"></span>`}
           <span class="rr-cast-name">${mbEscape(member.name)}</span>
           ${member.character ? `<span class="rr-cast-role">${mbEscape(member.character)}</span>` : ""}
@@ -7488,6 +7489,55 @@ async function mbOpenTitle(mediaType, id) {
         } catch (err) { mbSay(err.message, true); }
       });
     });
+    mbBody.querySelectorAll("[data-person-id]").forEach((card) => {
+      card.addEventListener("click", () => mbOpenPerson(parseInt(card.dataset.personId, 10), { mediaType, id }));
+    });
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbOpenPerson(id, fromTitle) {
+  mbLib.personReturn = fromTitle || null;
+  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  try {
+    const person = await api("api/rr/person?id=" + encodeURIComponent(id));
+    const credits = person.credits || [];
+    const facts = [person.knownFor, person.birthday, person.placeOfBirth].filter(Boolean).join(" · ");
+    const back = async () => {
+      if (mbLib.personReturn) {
+        const target = mbLib.personReturn;
+        mbLib.personReturn = null;
+        return mbOpenTitle(target.mediaType, target.id, 0);
+      }
+      mbLib.tab = mbLib.returnTab || "discover";
+      mbRenderTabs();
+      return mbLoad();
+    };
+    mbBody.innerHTML = `<div class="rr-detail">
+      <button type="button" class="ghost-btn rr-detail-back" id="rr-person-back">Back</button>
+      <div class="rr-person-head">
+        <div class="rr-person-photo">${person.photo ? `<img src="${mbEscape(person.photo)}" alt="">` : ""}</div>
+        <div class="rr-person-info">
+          <h2>${mbEscape(person.name || "")}</h2>
+          <p class="rr-detail-meta">${mbEscape(facts)}</p>
+          <p class="rr-detail-overview">${mbEscape(person.biography || "No biography available.")}</p>
+        </div>
+      </div>
+      <h3 class="rr-section-title" style="margin-top:18px">Credits</h3>
+      <div class="rr-grid">${credits.map((credit) => {
+        const badge = credit.available ? `<span class="rr-badge ok">available</span>` : credit.catalogId ? `<span class="rr-badge">in catalog</span>` : "";
+        return `<div class="rr-item link" data-title-type="${mbEscape(credit.mediaType)}" data-title-id="${credit.id}" data-title-person="${person.id}">
+          ${mbPoster(credit.poster, credit.title)}
+          <div class="rr-item-body">
+            <div class="rr-item-title">${mbEscape(credit.title)}</div>
+            <div class="rr-item-sub">${mbEscape((credit.mediaType === "tv" ? "TV" : "Movie") + (credit.year ? " · " + credit.year : ""))}</div>
+            <div class="rr-item-actions">${badge}</div>
+          </div>
+        </div>`;
+      }).join("")}</div>
+    </div>`;
+    document.getElementById("rr-person-back").addEventListener("click", back);
   } catch (err) {
     mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
   }
@@ -7502,6 +7552,10 @@ async function mbDetailAction(act, requestID) {
       return;
     }
     if (act === "back") {
+      if (mbLib.titleFromPerson) {
+        await mbOpenPerson(mbLib.titleFromPerson);
+        return;
+      }
       mbLib.tab = mbLib.returnTab || "discover";
       mbRenderTabs();
       await mbLoad();
@@ -7583,8 +7637,7 @@ async function mbOpenReleases(mediaType, tmdbId, requestID) {
         </div>
       </div>`;
     }).join("");
-    const errors = (data.errors || []).length ? `<p class="rr-hint">${mbEscape((data.errors || []).join(" · "))}</p>` : "";
-    mbBody.innerHTML = `<button type="button" class="ghost-btn rr-detail-back" id="rr-picker-back">Back</button>${errors}${cards ? `<div class="rr-grid">${cards}</div>` : `<p class="rr-empty">No releases found.</p>`}`;
+    mbBody.innerHTML = `<button type="button" class="ghost-btn rr-detail-back" id="rr-picker-back">Back</button>${cards ? `<div class="rr-grid">${cards}</div>` : `<p class="rr-empty">No releases found.</p>`}`;
     document.getElementById("rr-picker-back").addEventListener("click", back);
     mbBody.querySelectorAll("[data-pick-grab]").forEach((btn) => {
       btn.addEventListener("click", async () => {
@@ -7841,6 +7894,12 @@ async function mbRenderSettings() {
     </section>
     <section class="rr-form">
       <div class="rr-form-head">
+        <div><h3>Cache</h3><p>Local copies of remote Jellyfin thumbnails; oldest files are removed first</p></div>
+      </div>
+      <label>Thumbnail cache (MB)<input type="number" name="thumbnailMaxMB" min="0" max="102400" step="64" value="${data.thumbnailMaxMB || 0}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
         <div><h3>Users</h3><p>Per Jellyfin account request and auto-approve policy</p></div>
       </div>
       <div class="rr-users wide">${users.length ? users.map((user) => `<div class="rr-user-row" data-user-id="${mbEscape(user.id)}" data-user-name="${mbEscape(user.name)}">
@@ -7883,6 +7942,7 @@ async function mbRenderSettings() {
           webhookEnabled: fd.get("webhookEnabled") === "on",
           webhookURL: fd.get("webhookURL"),
           webhookEvents: [...form.querySelectorAll('input[name="webhookEvent"]:checked')].map((input) => input.value),
+          thumbnailMaxMB: parseInt(fd.get("thumbnailMaxMB"), 10) || 0,
         }),
       });
       mbSay("Settings saved");
@@ -8027,7 +8087,7 @@ if (mbBody) {
   mbBody.addEventListener("click", async (ev) => {
     const card = ev.target.closest("[data-title-type]");
     if (card && !ev.target.closest("button")) {
-      await mbOpenTitle(card.dataset.titleType, parseInt(card.dataset.titleId, 10));
+      await mbOpenTitle(card.dataset.titleType, parseInt(card.dataset.titleId, 10), parseInt(card.dataset.titlePerson || "0", 10));
       return;
     }
     const btn = ev.target.closest("[data-rr-act]");
