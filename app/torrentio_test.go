@@ -5,6 +5,27 @@ import (
 	"testing"
 )
 
+func TestTorrentioParseQuerySeparatesSeason(t *testing.T) {
+	cases := []struct {
+		query   string
+		clean   string
+		season  int
+		episode int
+	}{
+		{"black jesus s03", "black jesus", 3, 0},
+		{"black jesus S03E05", "black jesus", 3, 5},
+		{"The Bear season 2 episode 3", "The Bear", 2, 3},
+		{"Black Jesus 3x05", "Black Jesus", 3, 5},
+		{"8 Mile", "8 Mile", 0, 0},
+	}
+	for _, tc := range cases {
+		clean, season, episode := torrentioParseQuery(tc.query)
+		if clean != tc.clean || season != tc.season || episode != tc.episode {
+			t.Fatalf("torrentioParseQuery(%q) = %q, %d, %d; want %q, %d, %d", tc.query, clean, season, episode, tc.clean, tc.season, tc.episode)
+		}
+	}
+}
+
 func TestTorrentioSizeBytes(t *testing.T) {
 	cases := map[string]int64{
 		"👤 157 💾 6.91 GB ⚙️ YTS": 7419556003,

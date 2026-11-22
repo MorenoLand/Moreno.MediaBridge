@@ -360,11 +360,19 @@
         <option value="title">Title</option>
       </select>
     </div>
-    <div id="findrr-filters" class="findrr-filters" role="group" aria-label="Resolution">
-      <button type="button" class="findrr-chip on" data-res="all">All</button>
-      <button type="button" class="findrr-chip" data-res="2160p">4K</button>
-      <button type="button" class="findrr-chip" data-res="1080p">1080p</button>
-      <button type="button" class="findrr-chip" data-res="720p">720p</button>
+    <div class="findrr-filterbar">
+      <div id="findrr-filters" class="findrr-chipgroup" role="group" aria-label="Resolution">
+        <button type="button" class="findrr-chip on" data-res="all">All</button>
+        <button type="button" class="findrr-chip" data-res="2160p">4K</button>
+        <button type="button" class="findrr-chip" data-res="1080p">1080p</button>
+        <button type="button" class="findrr-chip" data-res="720p">720p</button>
+      </div>
+      <span class="findrr-filter-sep" aria-hidden="true"></span>
+      <div id="findrr-types" class="findrr-chipgroup" role="group" aria-label="Type">
+        <button type="button" class="findrr-chip on" data-type="all">All types</button>
+        <button type="button" class="findrr-chip" data-type="movie">Movies</button>
+        <button type="button" class="findrr-chip" data-type="tv">TV</button>
+      </div>
     </div>
     <p id="findrr-msg" class="findrr-msg" hidden></p>
     <div id="findrr-results" class="findrr-results"></div>

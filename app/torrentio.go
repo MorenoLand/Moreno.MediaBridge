@@ -281,6 +281,39 @@ func torrentioResolveImdb(ctx context.Context, cfg TorrentioConfig, query, kind,
 	return id
 }
 
+var (
+	torrentioSeasonRE     = regexp.MustCompile(`(?i)\bS(\d{1,3})(?:E(\d{1,4}))?\b`)
+	torrentioSeasonWordRE = regexp.MustCompile(`(?i)\bseason\s+(\d{1,3})(?:\s*(?:episode|ep)\s*(\d{1,4}))?`)
+	torrentioCrossRE      = regexp.MustCompile(`(?i)\b(\d{1,3})x(\d{1,4})\b`)
+)
+
+// torrentioParseQuery pulls S03E05, "season 3 episode 5", or 3x05 out of a
+// search so the series lookup asks for that season instead of defaulting to 1.
+func torrentioParseQuery(query string) (string, int, int) {
+	season, episode := 0, 0
+	clean := query
+	apply := func(re *regexp.Regexp) bool {
+		m := re.FindStringSubmatch(clean)
+		if m == nil {
+			return false
+		}
+		season, _ = strconv.Atoi(m[1])
+		if len(m) > 2 && m[2] != "" {
+			episode, _ = strconv.Atoi(m[2])
+		}
+		clean = re.ReplaceAllString(clean, " ")
+		return true
+	}
+	if !apply(torrentioSeasonRE) && !apply(torrentioSeasonWordRE) {
+		apply(torrentioCrossRE)
+	}
+	clean = strings.Join(strings.Fields(clean), " ")
+	if clean == "" {
+		clean = query
+	}
+	return clean, season, episode
+}
+
 func torrentioDigits(s string) string {
 	var b strings.Builder
 	for _, r := range s {
@@ -406,6 +439,10 @@ func (s *server) handleFindrr(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 
+	cleanQuery, season, episode := torrentioParseQuery(query)
+	if cleanQuery == "" {
+		cleanQuery = query
+	}
 	var items []torrentioItem
 	seen := map[string]bool{}
 	add := func(found []torrentioItem) {
@@ -418,19 +455,32 @@ func (s *server) handleFindrr(w http.ResponseWriter, r *http.Request) {
 			items = append(items, item)
 		}
 	}
-	if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, query, "movie", ""); imdb != "" {
-		found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "movie", "", ""), "movie")
-		for i := range found {
-			found[i].Poster = poster
+	if season > 0 {
+		if episode == 0 {
+			episode = 1
 		}
-		add(found)
-	}
-	if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, query, "series", ""); imdb != "" {
-		found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", "1", "1"), "series")
-		for i := range found {
-			found[i].Poster = poster
+		if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, cleanQuery, "series", ""); imdb != "" {
+			found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", strconv.Itoa(season), strconv.Itoa(episode)), "series")
+			for i := range found {
+				found[i].Poster = poster
+			}
+			add(found)
 		}
-		add(found)
+	} else {
+		if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, cleanQuery, "movie", ""); imdb != "" {
+			found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "movie", "", ""), "movie")
+			for i := range found {
+				found[i].Poster = poster
+			}
+			add(found)
+		}
+		if imdb, poster := torrentioResolveMeta(ctx, s.cfg.Torrentio, cleanQuery, "series", ""); imdb != "" {
+			found := torrentioCollect(torrentioStreams(ctx, s.cfg.Torrentio, imdb, "series", "1", "1"), "series")
+			for i := range found {
+				found[i].Poster = poster
+			}
+			add(found)
+		}
 	}
 	sort.Slice(items, func(i, j int) bool { return items[i].Seeders > items[j].Seeders })
 	if len(items) > 50 {

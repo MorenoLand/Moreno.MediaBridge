@@ -2894,16 +2894,18 @@ body.is-embedded .login-wrap {
   border-radius: 7px;
   font-size: 12px;
 }
-.findrr-filters {
+.findrr-filterbar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 0 18px 10px;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 18px 8px;
   border-bottom: 1px solid var(--line);
   overflow-x: auto;
   flex: none;
 }
+.findrr-chipgroup { display: flex; align-items: center; gap: 6px; flex: none; }
+.findrr-filter-sep { width: 1px; height: 20px; background: var(--line); flex: none; }
 .findrr-chip {
   flex: none;
   padding: 4px 10px;

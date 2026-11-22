@@ -76,6 +76,7 @@ const el = {
   findrrCount: $("findrr-count"),
   findrrSort: $("findrr-sort"),
   findrrFilters: $("findrr-filters"),
+  findrrTypes: $("findrr-types"),
   findrrClear: $("findrr-clear"),
   askModal: $("ask-modal"),
   askTitle: $("ask-title"),
@@ -5163,6 +5164,7 @@ function renderRemoteJobs(jobs) {
 
 let findrrItems = [];
 let findrrFilter = "all";
+let findrrType = "all";
 let findrrSort = "seeders";
 let findrrBusy = false;
 
@@ -5182,7 +5184,11 @@ function findrrMessage(text, error) {
 }
 
 function findrrVisible() {
-  const rows = findrrItems.filter((item) => findrrFilter === "all" || findrrResolution(item.title) === findrrFilter);
+  const rows = findrrItems.filter((item) => {
+    if (findrrType === "movie" && item.category !== 2000) return false;
+    if (findrrType === "tv" && item.category !== 5000) return false;
+    return findrrFilter === "all" || findrrResolution(item.title) === findrrFilter;
+  });
   const sorted = rows.slice();
   if (findrrSort === "size-desc") sorted.sort((a, b) => b.size - a.size);
   else if (findrrSort === "size-asc") sorted.sort((a, b) => a.size - b.size);
@@ -5351,6 +5357,15 @@ if (el.findrrOpen) {
     if (!chip) return;
     findrrFilter = chip.dataset.res || "all";
     for (const button of el.findrrFilters.querySelectorAll(".findrr-chip")) {
+      button.classList.toggle("on", button === chip);
+    }
+    paintFindrr();
+  });
+  el.findrrTypes.addEventListener("click", (ev) => {
+    const chip = ev.target.closest(".findrr-chip");
+    if (!chip) return;
+    findrrType = chip.dataset.type || "all";
+    for (const button of el.findrrTypes.querySelectorAll(".findrr-chip")) {
       button.classList.toggle("on", button === chip);
     }
     paintFindrr();
