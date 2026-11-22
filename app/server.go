@@ -266,6 +266,7 @@ func Run() {
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
+	activeSolver = newSolverClient(cfg.Solver)
 
 	// Remember-me sessions persist next to the config file so they survive
 	// restarts. Short sessions stay memory-only by design.

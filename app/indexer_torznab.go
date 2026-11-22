@@ -5,8 +5,6 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
-	"io"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -161,21 +159,12 @@ func searchTorznab(ctx context.Context, ix Indexer, q SearchQuery, limit int) ([
 	values.Set("limit", strconv.Itoa(limit))
 	values.Set("extended", "1")
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+apiPath+"?"+values.Encode(), nil)
+	raw, err := rrGet(ctx, base+apiPath+"?"+values.Encode())
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("User-Agent", "MediaBridge/indexer")
-	resp, err := torrentioHTTP.Do(req)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("http %s", resp.Status)
 	}
 	var reply torznabReply
-	if err := xml.NewDecoder(io.LimitReader(resp.Body, 8<<20)).Decode(&reply); err != nil {
+	if err := xml.Unmarshal(raw, &reply); err != nil {
 		return nil, fmt.Errorf("bad xml: %w", err)
 	}
 	out := make([]Release, 0, len(reply.Channel.Items))

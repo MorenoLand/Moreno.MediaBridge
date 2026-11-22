@@ -356,6 +356,10 @@ func (s *server) handleRRReleases(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	if activeSolver != nil {
+		cancel()
+		ctx, cancel = context.WithTimeout(r.Context(), 120*time.Second)
+	}
 	defer cancel()
 	id := strings.TrimSpace(r.URL.Query().Get("id"))
 	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
@@ -685,7 +689,7 @@ func (s *server) handleRRIndexers(w http.ResponseWriter, r *http.Request) {
 				list[i].APIKey = ""
 			}
 		}
-		writeJSON(w, http.StatusOK, map[string]any{"indexers": list})
+		writeJSON(w, http.StatusOK, map[string]any{"indexers": list, "solver": activeSolver != nil})
 	case http.MethodPost:
 		if _, ok := s.requireAdmin(w, r); !ok {
 			return

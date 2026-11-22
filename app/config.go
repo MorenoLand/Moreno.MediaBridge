@@ -65,6 +65,16 @@ type Config struct {
 	// replace Radarr, Sonarr, and Seerr. AutoSearch stays off until it is
 	// explicitly enabled, so importing a large catalog cannot mass-grab.
 	RR RRConfig `json:"rr"`
+	// Solver points at a FlareSolverr or Byparr instance. When enabled, indexer
+	// requests that hit a Cloudflare challenge are retried through it.
+	Solver SolverConfig `json:"solver"`
+}
+
+// SolverConfig is the anti-bot bridge used for protected indexers.
+type SolverConfig struct {
+	Enabled        bool   `json:"enabled"`
+	URL            string `json:"url"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
 }
 
 // RRConfig tunes native library automation.
@@ -185,6 +195,7 @@ func defaultConfig() Config {
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
 		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p"},
+		Solver:                SolverConfig{URL: "http://127.0.0.1:8191", TimeoutSeconds: 60},
 	}
 }
 

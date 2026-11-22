@@ -155,7 +155,11 @@ func (s *server) searchReleases(ctx context.Context, q SearchQuery, limit int) (
 	results := make(chan result, len(clients))
 	for _, ix := range clients {
 		go func(ix Indexer) {
-			cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+			timeout := 20 * time.Second
+			if activeSolver != nil {
+				timeout = 90 * time.Second
+			}
+			cctx, cancel := context.WithTimeout(ctx, timeout)
 			defer cancel()
 			releases, err := s.searchIndexer(cctx, ix, q, limit)
 			results <- result{releases: releases, err: err, name: ix.Name}

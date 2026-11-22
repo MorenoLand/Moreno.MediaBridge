@@ -25,10 +25,22 @@ func rrGet(ctx context.Context, rawURL string) ([]byte, error) {
 		return nil, err
 	}
 	defer resp.Body.Close()
+	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	if readErr != nil {
+		return nil, readErr
+	}
+	if resp.StatusCode == http.StatusOK && !looksLikeChallenge(body) {
+		return body, nil
+	}
+	if activeSolver != nil {
+		if solved, solveErr := activeSolver.Solve(ctx, rawURL); solveErr == nil {
+			return solved, nil
+		}
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("http %s", resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 8<<20))
+	return body, nil
 }
 
 func parseHumanSize(s string) int64 {
