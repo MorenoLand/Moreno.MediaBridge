@@ -14,6 +14,14 @@
 /remote.json.tmp
 /remote-jobs.json
 /remote-jobs.json.tmp
+/downloads.json
+/downloads.json.tmp
+/catalog.json
+/catalog.json.tmp
+/requests.json
+/requests.json.tmp
+/indexers.json
+/indexers.json.tmp
 
 # Build output
 /mediabridge.exe

@@ -1,0 +1,152 @@
+package app
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func testHandlerServer(t *testing.T, admin bool) (*server, []*http.Cookie) {
+	t.Helper()
+	dir := t.TempDir()
+	cfg := Config{Listen: "127.0.0.1:0", Jellyfin: JellyfinConfig{URL: "http://jellyfin.test", APIKey: "key"}}
+	catalog, err := loadCatalogStore(dir + "/catalog.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	indexers, err := loadIndexerStore(dir + "/indexers.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	requests, err := loadRequestStore(dir + "/requests.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	downloads, err := loadDownloadStore(dir + "/downloads.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions := NewSessionStore("")
+	raw, _ := sessions.Create("Admin", "jf-1", admin, time.Hour, false)
+	srv := &server{
+		cfg: cfg, jellyfin: NewJellyfinClient(cfg.Jellyfin), catalog: catalog,
+		indexers: indexers, requests: requests, downloads: downloads, sessions: sessions,
+	}
+	return srv, []*http.Cookie{{Name: sessionCookieName, Value: raw}}
+}
+
+func TestRRCatalogAndWantedUseJellyfinAvailability(t *testing.T) {
+	srv, cookies := testHandlerServer(t, true)
+	lib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/Items" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write([]byte(`{"Items":[
+			{"Id":"m1","Type":"Movie","ProviderIds":{"Tmdb":"10"}},
+			{"Id":"s1","Type":"Series","ProviderIds":{"Tmdb":"20","Tvdb":"200"}},
+			{"Id":"e1","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1},
+			{"Id":"e2","Type":"Episode","SeriesId":"s1","ParentIndexNumber":1}
+		]}`))
+	}))
+	defer lib.Close()
+	srv.cfg.Jellyfin.URL = lib.URL
+	srv.jellyfin = NewJellyfinClient(srv.cfg.Jellyfin)
+
+	if err := srv.catalog.Upsert(CatalogItem{ID: "movie:10", MediaType: "movie", TMDBID: 10, Title: "Present Movie", Monitored: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.catalog.Upsert(CatalogItem{
+		ID: "tv:20", MediaType: "tv", TMDBID: 20, Title: "Short Show", Monitored: true,
+		Seasons: []CatalogSeason{{Number: 1, Monitored: true, Episodes: 5, Aired: true}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	get := func(path string) map[string]any {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.AddCookie(cookies[0])
+		rec := httptest.NewRecorder()
+		switch path {
+		case "/api/rr/catalog":
+			srv.handleRRCatalog(rec, req)
+		case "/api/rr/wanted":
+			srv.handleRRWanted(rec, req)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	catalog := get("/api/rr/catalog")
+	items, _ := catalog["items"].([]any)
+	if len(items) != 2 {
+		t.Fatalf("catalog items %d", len(items))
+	}
+	for _, raw := range items {
+		item := raw.(map[string]any)
+		available := item["available"].(bool)
+		if item["title"] == "Present Movie" && !available {
+			t.Fatal("movie with a Jellyfin item should be available")
+		}
+		if item["title"] == "Short Show" && available {
+			t.Fatal("series with 2 of 5 episodes should not be available")
+		}
+	}
+	wanted := get("/api/rr/wanted")
+	if wanted["count"].(float64) != 1 {
+		t.Fatalf("wanted %v", wanted["count"])
+	}
+}
+
+func TestRRRequestAvailabilityAndPermissions(t *testing.T) {
+	srv, cookies := testHandlerServer(t, false)
+	req, err := srv.requests.Add(MediaRequest{
+		MediaType: "movie", TMDBID: 10, Title: "Present Movie", UserID: "jf-2", UserName: "Viewer", Status: "approved",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.catalog.Upsert(CatalogItem{ID: "movie:10", MediaType: "movie", TMDBID: 10, Title: "Present Movie", Monitored: true}); err != nil {
+		t.Fatal(err)
+	}
+	lib := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"Items":[{"Id":"m1","Type":"Movie","ProviderIds":{"Tmdb":"10"}}]}`))
+	}))
+	defer lib.Close()
+	srv.cfg.Jellyfin.URL = lib.URL
+	srv.jellyfin = NewJellyfinClient(srv.cfg.Jellyfin)
+	srv.refreshRequestAvailability(t.Context())
+	updated, _ := srv.requests.Get(req.ID)
+	if updated.Status != "available" {
+		t.Fatalf("request status %q", updated.Status)
+	}
+
+	body := `{"id":"` + req.ID + `","status":"approved"}`
+	httpReq := httptest.NewRequest(http.MethodPost, "/api/rr/requests/status", strings.NewReader(body))
+	httpReq.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleRRRequestStatus(rec, httpReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin approve: %d", rec.Code)
+	}
+}
+
+func TestRRIndexerAdminOnly(t *testing.T) {
+	srv, cookies := testHandlerServer(t, false)
+	body := `{"name":"Custom","kind":"torznab","url":"http://indexer.test","apiPath":"/api","enabled":true}`
+	req := httptest.NewRequest(http.MethodPost, "/api/rr/indexers", strings.NewReader(body))
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleRRIndexers(rec, req)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("non-admin indexer add: %d", rec.Code)
+	}
+}

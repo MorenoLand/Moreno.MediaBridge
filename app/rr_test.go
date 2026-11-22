@@ -1,0 +1,62 @@
+package app
+
+import "testing"
+
+func TestParseReleaseName(t *testing.T) {
+	cases := []struct {
+		raw    string
+		season int
+		ep     int
+		year   int
+		qual   int
+	}{
+		{"Movie.Title.2023.1080p.WEB-DL.DDP5.1.x264-GROUP", 0, 0, 2023, 3},
+		{"Show.Name.S02E05.2160p.WEB-DL.H265-GROUP", 2, 5, 0, 18},
+		{"Show.Name.S03.1080p.BluRay.x264-GRP", 3, 0, 0, 7},
+		{"Film.2019.720p.HDTV.x264", 0, 0, 2019, 4},
+		{"Old.Movie.1999.480p.DVDRip.XviD", 0, 0, 1999, 2},
+		{"Show.1x04.1080p.WEBRip.x264", 1, 4, 0, 15},
+		{"Movie.2022.1080p.REMUX.AVC-GRP", 0, 0, 2022, 30},
+	}
+	for _, tc := range cases {
+		parsed := parseReleaseName(tc.raw)
+		quality := qualityFromName(parsed)
+		if parsed.Season != tc.season || parsed.Episode != tc.ep || parsed.Year != tc.year {
+			t.Fatalf("%s parsed %+v", tc.raw, parsed)
+		}
+		if quality.ID != tc.qual {
+			t.Fatalf("%s quality %+v, want id %d", tc.raw, quality, tc.qual)
+		}
+	}
+}
+
+func TestProfileAllows(t *testing.T) {
+	hd := profileFor("hd-1080p")
+	if !hd.allows(7) || hd.allows(31) {
+		t.Fatalf("hd-1080p allows 1080 bluray but not 2160 remux: %+v", hd)
+	}
+	ultra := profileFor("ultra-hd")
+	if !ultra.allows(31) {
+		t.Fatalf("ultra-hd should allow 2160 remux")
+	}
+}
+
+func TestEvaluateReleaseRejectsWrongYearAndQuality(t *testing.T) {
+	item := CatalogItem{ID: "movie:1", MediaType: "movie", TMDBID: 1, Title: "Film", Year: 2020}
+	profile := profileFor("hd-1080p")
+	lib := &librarySnapshot{movies: map[int64]bool{}, series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}}
+	good := Release{Title: "Film.2020.1080p.WEB-DL.x264-GRP", Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Size: 4 << 30, Seeders: 10, Quality: qualityFor(3), Parsed: parseReleaseName("Film.2020.1080p.WEB-DL.x264-GRP")}
+	if got := evaluateRelease(good, item, profile, lib); got.Rejected != "" {
+		t.Fatalf("good release rejected: %s", got.Rejected)
+	}
+	wrongYear := good
+	wrongYear.Parsed.Year = 2010
+	if got := evaluateRelease(wrongYear, item, profile, lib); got.Rejected != "wrong year" {
+		t.Fatalf("wrong year not rejected: %q", got.Rejected)
+	}
+	wrongQuality := good
+	wrongQuality.Quality = qualityFor(31)
+	if got := evaluateRelease(wrongQuality, item, profile, lib); got.Rejected == "" {
+		t.Fatal("2160p should be rejected by hd-1080p")
+	}
+}

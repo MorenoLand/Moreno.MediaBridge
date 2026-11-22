@@ -67,6 +67,13 @@ type server struct {
 	seedingSweepAt time.Time
 	allowOnce      sync.Once
 
+	catalog   *CatalogStore
+	indexers  *IndexerStore
+	requests  *RequestStore
+	downloads *DownloadStore
+	libMu     sync.Mutex
+	libSnap   *librarySnapshot
+
 	sessionMu         sync.Mutex
 	sessionCached     any
 	sessionAt         time.Time
@@ -247,6 +254,7 @@ func (s *server) setRemoteRoot(root string) {
 func Run() {
 	configPath := flag.String("config", "config.json", "path to config.json")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	importArrs := flag.Bool("import-arrs", false, "import the Radarr/Sonarr catalogs and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -262,6 +270,7 @@ func Run() {
 	// Remember-me sessions persist next to the config file so they survive
 	// restarts. Short sessions stay memory-only by design.
 	sessionsFile, artworkFile, remoteFile, remoteJobsFile := "", "", "", ""
+	catalogFile, indexersFile, requestsFile, downloadsFile := "", "", "", ""
 	dir := ""
 	if abs, err := filepath.Abs(*configPath); err == nil {
 		dir = filepath.Dir(abs)
@@ -269,6 +278,10 @@ func Run() {
 		artworkFile = filepath.Join(dir, "artwork.json")
 		remoteFile = filepath.Join(dir, "remote.json")
 		remoteJobsFile = filepath.Join(dir, "remote-jobs.json")
+		catalogFile = filepath.Join(dir, "catalog.json")
+		indexersFile = filepath.Join(dir, "indexers.json")
+		requestsFile = filepath.Join(dir, "requests.json")
+		downloadsFile = filepath.Join(dir, "downloads.json")
 	}
 	logPath := cfg.LogFile
 	if logPath == "" {
@@ -283,6 +296,22 @@ func Run() {
 	artwork.Load()
 	remote := NewRemoteStore(remoteFile)
 	remote.Load()
+	catalog, err := loadCatalogStore(catalogFile)
+	if err != nil {
+		log.Fatalf("catalog: %v", err)
+	}
+	indexers, err := loadIndexerStore(indexersFile)
+	if err != nil {
+		log.Fatalf("indexers: %v", err)
+	}
+	requests, err := loadRequestStore(requestsFile)
+	if err != nil {
+		log.Fatalf("requests: %v", err)
+	}
+	downloads, err := loadDownloadStore(downloadsFile)
+	if err != nil {
+		log.Fatalf("downloads: %v", err)
+	}
 
 	srv := &server{
 		cfg:          cfg,
@@ -295,6 +324,10 @@ func Run() {
 		remoteJobs:   NewRemoteManager(remoteJobsFile),
 		arrs:         newArrTracker(cfg),
 		sessions:     sessions,
+		catalog:      catalog,
+		indexers:     indexers,
+		requests:     requests,
+		downloads:    downloads,
 		secureCookie: cfg.SecureCookie,
 		bgPool:       backgroundPoolFor(cfg.LoginBackground),
 		assetV:       assetVersion(),
@@ -308,6 +341,17 @@ func Run() {
 		}
 	}
 	srv.enforceSeedingPolicy(true)
+
+	if *importArrs {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		movies, series, err := srv.importFromArrs(ctx)
+		cancel()
+		if err != nil {
+			log.Fatalf("import arrs: %v", err)
+		}
+		infoLog.Printf("imported %d movies and %d series from Radarr/Sonarr", movies, series)
+		return
+	}
 
 	// Daemon RPC credentials from config let polling work with auth enabled
 	// before anyone has signed in.
@@ -325,6 +369,30 @@ func Run() {
 			select {
 			case <-ticker.C:
 				srv.sessions.Sweep()
+			case <-stopSweeper:
+				return
+			}
+		}
+	}()
+
+	// Native library loop: import finished grabs every minute and look for
+	// wanted releases on a rolling interval.
+	go func() {
+		downloads := time.NewTicker(time.Minute)
+		search := time.NewTicker(5 * time.Minute)
+		defer downloads.Stop()
+		defer search.Stop()
+		for {
+			select {
+			case <-downloads.C:
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				srv.processNativeDownloads(ctx)
+				srv.refreshRequestAvailability(ctx)
+				cancel()
+			case <-search.C:
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+				srv.rrAutoSearch(ctx)
+				cancel()
 			case <-stopSweeper:
 				return
 			}
@@ -372,6 +440,21 @@ func Run() {
 	mux.HandleFunc("/api/session-settings", srv.handleSessionSettings)
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
 	mux.HandleFunc("/api/health", srv.handleHealth)
+	mux.HandleFunc("/api/rr/lookup", srv.handleRRLookup)
+	mux.HandleFunc("/api/rr/catalog", srv.handleRRCatalog)
+	mux.HandleFunc("/api/rr/catalog/monitor", srv.handleRRMonitor)
+	mux.HandleFunc("/api/rr/catalog/remove", srv.handleRRRemove)
+	mux.HandleFunc("/api/rr/wanted", srv.handleRRWanted)
+	mux.HandleFunc("/api/rr/releases", srv.handleRRReleases)
+	mux.HandleFunc("/api/rr/grab", srv.handleRRGrab)
+	mux.HandleFunc("/api/rr/search", srv.handleRRSearch)
+	mux.HandleFunc("/api/rr/requests", srv.handleRRRequests)
+	mux.HandleFunc("/api/rr/requests/status", srv.handleRRRequestStatus)
+	mux.HandleFunc("/api/rr/downloads", srv.handleRRDownloads)
+	mux.HandleFunc("/api/rr/indexers", srv.handleRRIndexers)
+	mux.HandleFunc("/api/rr/indexers/remove", srv.handleRRIndexerRemove)
+	mux.HandleFunc("/api/rr/profiles", srv.handleRRProfiles)
+	mux.HandleFunc("/api/rr/import-arrs", srv.handleRRImportArrs)
 	if srv.cfg.Torrentio.Enabled {
 		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)
 		mux.HandleFunc("/api/findrr", srv.handleFindrr)

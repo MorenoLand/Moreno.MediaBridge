@@ -7170,3 +7170,327 @@ function moveAuthInk() {
     show("login");
   }
 })();
+
+// ---- native library --------------------------------------------------------
+const mbLib = { tab: "library", catalog: [], lookup: [], requests: [] };
+const mbModal = document.getElementById("rr-modal");
+const mbBody = document.getElementById("rr-body");
+const mbMsg = document.getElementById("rr-msg");
+
+function mbEscape(value) {
+  return escapeHTML(String(value == null ? "" : value));
+}
+
+function mbSay(text, bad) {
+  if (!mbMsg) return;
+  mbMsg.textContent = text || "";
+  mbMsg.hidden = !text;
+  mbMsg.classList.toggle("bad", !!bad);
+}
+
+function mbPoster(url) {
+  return url ? `<img loading="lazy" src="${mbEscape(url)}" alt="">` : "";
+}
+
+function mbSeasons(type) {
+  if (type !== "tv") return Promise.resolve([]);
+  return askText("Seasons", "", "Season numbers to monitor, comma separated. Leave blank for all aired seasons.").then((value) => {
+    if (value === null) return null;
+    return String(value)
+      .split(",")
+      .map((part) => parseInt(part.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  });
+}
+
+async function mbOpen(tab) {
+  if (!mbModal) return;
+  mbModal.hidden = false;
+  if (tab) mbLib.tab = tab;
+  mbRenderTabs();
+  await mbLoad();
+}
+
+function mbClose() {
+  if (mbModal) mbModal.hidden = true;
+}
+
+function mbRenderTabs() {
+  document.querySelectorAll("#rr-tabs [data-rrtab]").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.rrtab === mbLib.tab);
+  });
+}
+
+async function mbLoad() {
+  if (!mbBody) return;
+  mbSay("");
+  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  try {
+    if (mbLib.tab === "library") await mbRenderLibrary();
+    else if (mbLib.tab === "wanted") await mbRenderWanted();
+    else if (mbLib.tab === "requests") await mbRenderRequests();
+    else if (mbLib.tab === "downloads") await mbRenderDownloads();
+    else await mbRenderIndexers();
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+function mbCatalogRows(items) {
+  if (!items.length) return `<p class="rr-empty">Nothing in the catalog yet.</p>`;
+  return items
+    .map((item) => {
+      const badge = item.available
+        ? `<span class="rr-badge ok">available</span>`
+        : `<span class="rr-badge warn">missing</span>`;
+      const sub = item.mediaType === "tv"
+        ? `${item.year || ""} · ${(item.missingSeasons || []).length ? "missing S" + item.missingSeasons.join(", S") : "complete"}`
+        : `${item.year || ""}${item.fileQuality ? " · q" + item.fileQuality : ""}`;
+      const actions = isAdmin
+        ? `<button type="button" class="ghost-btn" data-rr-act="search" data-id="${mbEscape(item.id)}">Search</button>
+           <button type="button" class="ghost-btn" data-rr-act="remove" data-id="${mbEscape(item.id)}">Remove</button>`
+        : "";
+      return `<div class="rr-row">
+        ${mbPoster(item.poster)}
+        <div class="rr-row-main">
+          <div class="rr-row-title">${mbEscape(item.title)}${badge}</div>
+          <div class="rr-row-sub">${mbEscape(sub)}${item.monitored ? "" : " · unmonitored"}</div>
+        </div>
+        <div class="rr-row-actions">${actions}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+function mbLookupCards(items) {
+  if (!items.length) return `<p class="rr-empty">No matches.</p>`;
+  return `<div class="rr-grid">${items
+    .map((res) => {
+      const id = `${res.mediaType}:${res.id}`;
+      let action = "";
+      if (res.catalogId) action = `<span class="rr-badge ok">in catalog</span>`;
+      else if (isAdmin) action = `<button type="button" class="primary-btn" data-rr-act="add" data-id="${mbEscape(id)}" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Add</button>`;
+      const request = res.catalogId ? "" : `<button type="button" class="ghost-btn" data-rr-act="request" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Request</button>`;
+      return `<div class="rr-item">
+        ${mbPoster(res.poster)}
+        <div class="rr-item-body">
+          <div class="rr-item-title">${mbEscape(res.title)}</div>
+          <div class="rr-item-sub">${mbEscape((res.mediaType === "tv" ? "TV" : "Movie") + (res.year ? " · " + res.year : ""))}</div>
+          <div class="rr-item-actions">${action}${request}</div>
+        </div>
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
+async function mbRenderLibrary() {
+  const data = await api("api/rr/catalog");
+  mbLib.catalog = data.items || [];
+  mbBody.innerHTML = `
+    <div class="rr-search">
+      <input id="rr-query" type="search" placeholder="Search TMDB for a movie or show" spellcheck="false" autocomplete="off">
+      <button type="button" id="rr-lookup-go" class="primary-btn">Search</button>
+    </div>
+    <div id="rr-lookup"></div>
+    <p class="findrr-sub" style="margin:14px 0 8px">Catalog · ${mbLib.catalog.length}</p>
+    <div id="rr-catalog">${mbCatalogRows(mbLib.catalog)}</div>`;
+  const input = document.getElementById("rr-query");
+  const go = () => mbLookup(input.value);
+  document.getElementById("rr-lookup-go").addEventListener("click", go);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); go(); }
+  });
+  input.focus();
+}
+
+async function mbLookup(query) {
+  const target = document.getElementById("rr-lookup");
+  if (!target) return;
+  query = String(query || "").trim();
+  if (!query) { target.innerHTML = ""; return; }
+  target.innerHTML = `<p class="rr-empty">Searching…</p>`;
+  try {
+    const data = await api("api/rr/lookup?q=" + encodeURIComponent(query));
+    mbLib.lookup = data.results || [];
+    target.innerHTML = `<p class="findrr-sub" style="margin:0 0 8px">Results</p>` + mbLookupCards(mbLib.lookup);
+  } catch (err) {
+    target.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbRenderWanted() {
+  const data = await api("api/rr/wanted");
+  const items = data.items || [];
+  if (!items.length) { mbBody.innerHTML = `<p class="rr-empty">Nothing missing.</p>`; return; }
+  mbBody.innerHTML = items
+    .map((item) => {
+      const detail = item.mediaType === "tv"
+        ? `missing S${(item.missingSeasons || []).join(", S")} · ${item.missingEpisodes || 0} episodes`
+        : "movie missing";
+      const action = isAdmin
+        ? `<button type="button" class="ghost-btn" data-rr-act="search" data-id="${mbEscape(item.id)}">Search now</button>`
+        : "";
+      return `<div class="rr-row">
+        ${mbPoster(item.poster)}
+        <div class="rr-row-main">
+          <div class="rr-row-title">${mbEscape(item.title)}</div>
+          <div class="rr-row-sub">${mbEscape(item.year + " · " + detail)}</div>
+        </div>
+        <div class="rr-row-actions">${action}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+function mbRequestRows(items) {
+  if (!items.length) return `<p class="rr-empty">No requests.</p>`;
+  return items
+    .map((req) => {
+      const actions = isAdmin
+        ? `<button type="button" class="ghost-btn" data-rr-act="approve" data-id="${mbEscape(req.id)}">Approve</button>
+           <button type="button" class="ghost-btn" data-rr-act="decline" data-id="${mbEscape(req.id)}">Decline</button>`
+        : "";
+      return `<div class="rr-row">
+        ${mbPoster(req.poster)}
+        <div class="rr-row-main">
+          <div class="rr-row-title">${mbEscape(req.title)}</div>
+          <div class="rr-row-sub">${mbEscape(req.userName + " · " + req.status + (req.seasons && req.seasons.length ? " · S" + req.seasons.join(", S") : ""))}</div>
+        </div>
+        <div class="rr-row-actions">${actions}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function mbRenderRequests() {
+  const data = await api("api/rr/requests");
+  mbLib.requests = data.items || [];
+  mbBody.innerHTML = `<p class="findrr-sub" style="margin:0 0 10px">${mbLib.requests.length} request(s)</p>` + mbRequestRows(mbLib.requests);
+}
+
+async function mbRenderDownloads() {
+  const data = await api("api/rr/downloads");
+  const items = data.items || [];
+  if (!items.length) { mbBody.innerHTML = `<p class="rr-empty">No native grabs yet.</p>`; return; }
+  mbBody.innerHTML = items
+    .map((dl) => `<div class="rr-row">
+      <div class="rr-row-main">
+        <div class="rr-row-title">${mbEscape(dl.title)}</div>
+        <div class="rr-row-sub">${mbEscape(dl.status + " · " + dl.quality + " · " + dl.indexer + (dl.error ? " · " + dl.error : ""))}</div>
+      </div>
+    </div>`)
+    .join("");
+}
+
+async function mbRenderIndexers() {
+  const data = await api("api/rr/indexers");
+  const list = data.indexers || [];
+  const rows = list
+    .map((ix) => `<div class="rr-row">
+      <div class="rr-row-main">
+        <div class="rr-row-title">${mbEscape(ix.name)}<span class="rr-badge ${ix.enabled ? "ok" : ""}">${ix.enabled ? "on" : "off"}</span></div>
+        <div class="rr-row-sub">${mbEscape(ix.kind + (ix.url ? " · " + ix.url : ""))}</div>
+      </div>
+      <div class="rr-row-actions">${isAdmin ? `<button type="button" class="ghost-btn" data-rr-act="unindex" data-id="${mbEscape(ix.id)}">Remove</button>` : ""}</div>
+    </div>`)
+    .join("");
+  const form = isAdmin
+    ? `<form id="rr-index-form" class="rr-form">
+        <input name="name" placeholder="Name" required>
+        <select name="kind">
+          <option value="torznab">Torznab</option>
+          <option value="torrentio">Torrentio</option>
+          <option value="yts">YTS</option>
+          <option value="apibay">The Pirate Bay</option>
+          <option value="nyaa">Nyaa</option>
+        </select>
+        <input name="url" class="wide" placeholder="Base URL (torznab: https://host)">
+        <input name="apiPath" placeholder="API path (/api)">
+        <input name="apiKey" placeholder="API key">
+        <label class="rr-row-sub wide"><input type="checkbox" name="enabled" checked> Enabled</label>
+        <div class="rr-form-actions"><button type="submit" class="primary-btn">Add indexer</button></div>
+      </form>`
+    : "";
+  mbBody.innerHTML = form + (rows || `<p class="rr-empty">No indexers configured.</p>`);
+  const elForm = document.getElementById("rr-index-form");
+  if (elForm) {
+    elForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(elForm);
+      try {
+        await api("api/rr/indexers", {
+          method: "POST",
+          body: JSON.stringify({
+            name: fd.get("name"), kind: fd.get("kind"), url: fd.get("url"),
+            apiPath: fd.get("apiPath"), apiKey: fd.get("apiKey"), enabled: fd.get("enabled") === "on",
+          }),
+        });
+        mbSay("Indexer saved");
+        await mbRenderIndexers();
+      } catch (err) { mbSay(err.message, true); }
+    });
+  }
+}
+
+async function mbAddCatalog(mediaType, tmdbId) {
+  const seasons = await mbSeasons(mediaType);
+  if (seasons === null) return;
+  try {
+    await api("api/rr/catalog", { method: "POST", body: JSON.stringify({ mediaType, tmdbId, seasons }) });
+    mbSay("Added to the catalog");
+    await mbRenderLibrary();
+  } catch (err) { mbSay(err.message, true); }
+}
+
+async function mbRequest(mediaType, tmdbId) {
+  const seasons = await mbSeasons(mediaType);
+  if (seasons === null) return;
+  try {
+    await api("api/rr/requests", { method: "POST", body: JSON.stringify({ mediaType, tmdbId, seasons }) });
+    mbSay("Request saved");
+    mbLib.tab = "requests";
+    mbRenderTabs();
+    await mbLoad();
+  } catch (err) { mbSay(err.message, true); }
+}
+
+if (mbBody) {
+  document.getElementById("rr-open")?.addEventListener("click", () => mbOpen("library"));
+  document.getElementById("rr-close")?.addEventListener("click", mbClose);
+  mbModal?.addEventListener("click", (ev) => { if (ev.target === mbModal) mbClose(); });
+  document.getElementById("rr-tabs")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-rrtab]");
+    if (!btn) return;
+    mbLib.tab = btn.dataset.rrtab;
+    mbRenderTabs();
+    mbLoad();
+  });
+  mbBody.addEventListener("click", async (ev) => {
+    const btn = ev.target.closest("[data-rr-act]");
+    if (!btn) return;
+    const act = btn.dataset.rrAct;
+    try {
+      if (act === "add") await mbAddCatalog(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
+      else if (act === "request") await mbRequest(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
+      else if (act === "search") {
+        await api("api/rr/search", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        mbSay("Search started");
+      } else if (act === "remove") {
+        if (!(await askConfirm("Remove this title from the catalog? Downloaded files stay on disk."))) return;
+        await api("api/rr/catalog/remove", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        await mbRenderLibrary();
+      } else if (act === "approve" || act === "decline") {
+        const status = act === "approve" ? "approved" : "declined";
+        await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: btn.dataset.id, status }) });
+        await mbRenderRequests();
+      } else if (act === "unindex") {
+        if (!(await askConfirm("Remove this indexer?"))) return;
+        await api("api/rr/indexers/remove", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        await mbRenderIndexers();
+      }
+    } catch (err) { mbSay(err.message, true); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && mbModal && !mbModal.hidden) mbClose();
+  });
+}

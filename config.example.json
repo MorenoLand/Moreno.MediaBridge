@@ -43,5 +43,12 @@
                     "movies":  "",
                     "tv":  "",
                     "mode":  "auto"
-                }
+                },
+    "rr":  {
+               "autoSearch":  true,
+               "autoApprove":  false,
+               "searchIntervalMinutes":  30,
+               "maxGrabs":  3,
+               "profile":  "hd-1080p"
+           }
 }

@@ -61,6 +61,19 @@ type Config struct {
 	// Library is used when Radarr/Sonarr are absent. Sorted movies go under
 	// Movies, and episodes under TV/Series/Season XX.
 	Library LibraryConfig `json:"library"`
+	// RR controls the native catalog, wanted list, and request queue that
+	// replace Radarr, Sonarr, and Seerr. AutoSearch stays off until it is
+	// explicitly enabled, so importing a large catalog cannot mass-grab.
+	RR RRConfig `json:"rr"`
+}
+
+// RRConfig tunes native library automation.
+type RRConfig struct {
+	AutoSearch            bool   `json:"autoSearch"`
+	AutoApprove           bool   `json:"autoApprove"`
+	SearchIntervalMinutes int    `json:"searchIntervalMinutes"`
+	MaxGrabs              int    `json:"maxGrabs"`
+	Profile               string `json:"profile"`
 }
 
 type LibraryConfig struct {
@@ -171,6 +184,7 @@ func defaultConfig() Config {
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
+		RR:                    RRConfig{AutoSearch: true, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p"},
 	}
 }
 

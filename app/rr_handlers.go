@@ -1,0 +1,679 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+)
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, max int64, v any) bool {
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, max)).Decode(v); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
+		return false
+	}
+	return true
+}
+
+func (s *server) requireSession(w http.ResponseWriter, r *http.Request) (Session, bool) {
+	sess, ok := s.currentSession(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "not signed in"})
+		return Session{}, false
+	}
+	return sess, true
+}
+
+func (s *server) requireAdmin(w http.ResponseWriter, r *http.Request) (Session, bool) {
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return Session{}, false
+	}
+	if !sess.IsAdmin {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "requires a Jellyfin administrator"})
+		return Session{}, false
+	}
+	return sess, true
+}
+
+// CatalogView adds live availability without writing it into the store.
+type CatalogView struct {
+	CatalogItem
+	Available       bool        `json:"available"`
+	HaveEpisodes    map[int]int `json:"haveEpisodes,omitempty"`
+	MissingSeasons  []int       `json:"missingSeasons,omitempty"`
+	MissingEpisodes int         `json:"missingEpisodes,omitempty"`
+}
+
+func (s *server) catalogView(ctx context.Context, item CatalogItem, lib *librarySnapshot) CatalogView {
+	view := CatalogView{CatalogItem: item}
+	if lib == nil {
+		return view
+	}
+	if item.MediaType == "movie" {
+		view.Available = lib.movies[item.TMDBID]
+		return view
+	}
+	have := lib.seasons(item)
+	view.HaveEpisodes = have
+	complete := true
+	for _, season := range item.Seasons {
+		if !season.Monitored || !season.Aired || season.Episodes == 0 {
+			continue
+		}
+		if have[season.Number] < season.Episodes {
+			complete = false
+			view.MissingSeasons = append(view.MissingSeasons, season.Number)
+			view.MissingEpisodes += season.Episodes - have[season.Number]
+		}
+	}
+	view.Available = complete
+	return view
+}
+
+func (s *server) catalogViews(ctx context.Context, items []CatalogItem) []CatalogView {
+	lib, err := s.jellyfinLibrary(ctx)
+	if err != nil {
+		log.Printf("jellyfin library: %v", err)
+		lib = nil
+	}
+	views := make([]CatalogView, 0, len(items))
+	for _, item := range items {
+		views = append(views, s.catalogView(ctx, item, lib))
+	}
+	return views
+}
+
+func (s *server) addCatalogItem(ctx context.Context, mediaType string, tmdbID int64, seasons []int, profileID string) (CatalogItem, error) {
+	if mediaType != "movie" && mediaType != "tv" {
+		return CatalogItem{}, errors.New("mediaType must be movie or tv")
+	}
+	if tmdbID <= 0 {
+		return CatalogItem{}, errors.New("tmdbId is required")
+	}
+	item, err := s.tmdb.Details(ctx, mediaType, tmdbID)
+	if err != nil {
+		return CatalogItem{}, err
+	}
+	if profileID == "" {
+		profileID = s.cfg.RR.Profile
+	}
+	item.ProfileID = profileFor(profileID).ID
+	if mediaType == "movie" {
+		item.RootFolder = strings.TrimSpace(s.cfg.Library.Movies)
+	} else {
+		item.RootFolder = strings.TrimSpace(s.cfg.Library.TV)
+		if len(seasons) > 0 {
+			want := map[int]bool{}
+			for _, season := range seasons {
+				want[season] = true
+			}
+			for i := range item.Seasons {
+				item.Seasons[i].Monitored = want[item.Seasons[i].Number]
+			}
+		}
+	}
+	item.Source = "native"
+	if err := s.catalog.Upsert(item); err != nil {
+		return item, err
+	}
+	return item, nil
+}
+
+func (s *server) handleRRLookup(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	if q == "" {
+		writeJSON(w, http.StatusOK, map[string]any{"results": []TitleResult{}})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	results, err := s.tmdb.SearchTitles(ctx, q, r.URL.Query().Get("type"), 0)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	catalog := map[string]CatalogItem{}
+	for _, item := range s.catalog.List() {
+		catalog[item.ID] = item
+	}
+	type lookupResult struct {
+		TitleResult
+		CatalogID string `json:"catalogId,omitempty"`
+	}
+	out := make([]lookupResult, 0, len(results))
+	for _, res := range results {
+		id := res.MediaType + ":" + strconv.FormatInt(res.ID, 10)
+		entry := lookupResult{TitleResult: res}
+		if item, found := catalog[id]; found {
+			entry.CatalogID = item.ID
+		}
+		out = append(out, entry)
+	}
+	_ = sess
+	writeJSON(w, http.StatusOK, map[string]any{"results": out})
+}
+
+func (s *server) handleRRCatalog(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		sess, ok := s.requireSession(w, r)
+		if !ok {
+			return
+		}
+		_ = sess
+		ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+		defer cancel()
+		items := s.catalog.List()
+		mediaType := strings.TrimSpace(r.URL.Query().Get("type"))
+		filter := strings.TrimSpace(r.URL.Query().Get("filter"))
+		filtered := items[:0]
+		for _, item := range items {
+			if mediaType != "" && item.MediaType != mediaType {
+				continue
+			}
+			filtered = append(filtered, item)
+		}
+		views := s.catalogViews(ctx, filtered)
+		if filter == "missing" || filter == "wanted" {
+			var keep []CatalogView
+			for _, view := range views {
+				if !view.Available {
+					keep = append(keep, view)
+				}
+			}
+			views = keep
+		}
+		if filter == "available" {
+			var keep []CatalogView
+			for _, view := range views {
+				if view.Available {
+					keep = append(keep, view)
+				}
+			}
+			views = keep
+		}
+		sort.SliceStable(views, func(i, j int) bool { return views[i].Title < views[j].Title })
+		writeJSON(w, http.StatusOK, map[string]any{"items": views, "count": len(views)})
+	case http.MethodPost:
+		if _, ok := s.requireAdmin(w, r); !ok {
+			return
+		}
+		var body struct {
+			MediaType string `json:"mediaType"`
+			TMDBID    int64  `json:"tmdbId"`
+			Seasons   []int  `json:"seasons"`
+			ProfileID string `json:"profileId"`
+		}
+		if !decodeJSON(w, r, 32<<10, &body) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		item, err := s.addCatalogItem(ctx, body.MediaType, body.TMDBID, body.Seasons, body.ProfileID)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, item)
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
+func (s *server) handleRRMonitor(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		ID        string `json:"id"`
+		Monitored bool   `json:"monitored"`
+		Seasons   []int  `json:"seasons"`
+	}
+	if !decodeJSON(w, r, 16<<10, &body) {
+		return
+	}
+	item, ok := s.catalog.Update(body.ID, func(item *CatalogItem) {
+		item.Monitored = body.Monitored
+		if len(body.Seasons) > 0 {
+			want := map[int]bool{}
+			for _, season := range body.Seasons {
+				want[season] = true
+			}
+			for i := range item.Seasons {
+				item.Seasons[i].Monitored = want[item.Seasons[i].Number]
+			}
+		}
+	})
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not in catalog"})
+		return
+	}
+	writeJSON(w, http.StatusOK, item)
+}
+
+func (s *server) handleRRRemove(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	if err := s.catalog.Remove(body.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+func (s *server) handleRRWanted(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	lib, err := s.jellyfinLibrary(ctx)
+	if err != nil {
+		lib = nil
+	}
+	var wanted []CatalogView
+	for _, item := range s.catalog.List() {
+		if !item.Monitored {
+			continue
+		}
+		view := s.catalogView(ctx, item, lib)
+		if !view.Available {
+			wanted = append(wanted, view)
+		}
+	}
+	sort.SliceStable(wanted, func(i, j int) bool { return wanted[i].Title < wanted[j].Title })
+	writeJSON(w, http.StatusOK, map[string]any{"items": wanted, "count": len(wanted)})
+}
+
+func (s *server) handleRRReleases(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
+	defer cancel()
+	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	season, _ := strconv.Atoi(r.URL.Query().Get("season"))
+	episode, _ := strconv.Atoi(r.URL.Query().Get("episode"))
+	var q SearchQuery
+	var item CatalogItem
+	haveItem := false
+	if id != "" {
+		item, haveItem = s.catalog.Get(id)
+		if !haveItem {
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "not in catalog"})
+			return
+		}
+		q = SearchQuery{
+			Title: item.Title, MediaType: item.MediaType, Year: item.Year,
+			IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: season, Episode: episode,
+		}
+	} else {
+		q = SearchQuery{
+			Title: r.URL.Query().Get("q"), MediaType: r.URL.Query().Get("type"),
+			Query: r.URL.Query().Get("q"),
+		}
+		q.Year, _ = strconv.Atoi(r.URL.Query().Get("year"))
+		if q.Title == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "q or id is required"})
+			return
+		}
+	}
+	releases, errs := s.searchReleases(ctx, q, 100)
+	lib, _ := s.jellyfinLibrary(ctx)
+	profile := profileFor(s.cfg.RR.Profile)
+	if haveItem {
+		profile = profileFor(item.ProfileID)
+		for i := range releases {
+			releases[i] = evaluateRelease(releases[i], item, profile, lib)
+		}
+	} else {
+		for i := range releases {
+			releases[i].Parsed = parseReleaseName(releases[i].Title)
+			releases[i].Quality = qualityFromName(releases[i].Parsed)
+			if releases[i].Quality.ID == 0 {
+				releases[i].Rejected = "unknown quality"
+			}
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"releases": releases, "errors": errs})
+}
+
+func (s *server) handleRRGrab(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		ID      string `json:"id"`
+		Hash    string `json:"hash"`
+		Season  int    `json:"season"`
+		Episode int    `json:"episode"`
+	}
+	if !decodeJSON(w, r, 16<<10, &body) {
+		return
+	}
+	item, ok := s.catalog.Get(body.ID)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not in catalog"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
+	defer cancel()
+	q := SearchQuery{
+		Title: item.Title, MediaType: item.MediaType, Year: item.Year,
+		IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: body.Season, Episode: body.Episode,
+	}
+	releases, _ := s.searchReleases(ctx, q, 100)
+	lib, _ := s.jellyfinLibrary(ctx)
+	profile := profileFor(item.ProfileID)
+	var chosen Release
+	found := false
+	for _, rel := range releases {
+		if !strings.EqualFold(rel.Hash, body.Hash) {
+			continue
+		}
+		chosen = evaluateRelease(rel, item, profile, lib)
+		found = true
+		break
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that release is no longer offered by the indexers"})
+		return
+	}
+	if chosen.Rejected != "" {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": chosen.Rejected})
+		return
+	}
+	dl, err := s.grabRelease(ctx, chosen, item, body.Season, body.Episode)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, dl)
+}
+
+func (s *server) handleRRSearch(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	item, ok := s.catalog.Get(body.ID)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not in catalog"})
+		return
+	}
+	s.searchItemAsync(item)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "searching"})
+}
+
+func (s *server) handleRRRequests(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		all := s.requests.List()
+		out := make([]MediaRequest, 0, len(all))
+		for _, req := range all {
+			if !sess.IsAdmin && req.UserID != sess.JellyfinUserID {
+				continue
+			}
+			out = append(out, req)
+		}
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
+		writeJSON(w, http.StatusOK, map[string]any{"items": out})
+	case http.MethodPost:
+		var body struct {
+			MediaType string `json:"mediaType"`
+			TMDBID    int64  `json:"tmdbId"`
+			Seasons   []int  `json:"seasons"`
+			Note      string `json:"note"`
+		}
+		if !decodeJSON(w, r, 32<<10, &body) {
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		item, err := s.tmdb.Details(ctx, body.MediaType, body.TMDBID)
+		if err != nil {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+			return
+		}
+		for _, req := range s.requests.List() {
+			if req.TMDBID == body.TMDBID && req.MediaType == body.MediaType && req.UserID == sess.JellyfinUserID &&
+				(req.Status == "pending" || req.Status == "approved") {
+				writeJSON(w, http.StatusConflict, map[string]string{"error": "you already requested this"})
+				return
+			}
+		}
+		status := "pending"
+		if sess.IsAdmin || s.cfg.RR.AutoApprove {
+			status = "approved"
+		}
+		req, err := s.requests.Add(MediaRequest{
+			MediaType: body.MediaType, TMDBID: body.TMDBID, Title: item.Title, Year: item.Year,
+			Poster: item.Poster, Seasons: body.Seasons, UserID: sess.JellyfinUserID,
+			UserName: sess.Username, Status: status, Note: body.Note,
+		})
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		if status == "approved" {
+			if item, err := s.addCatalogItem(ctx, req.MediaType, req.TMDBID, req.Seasons, ""); err != nil {
+				log.Printf("request %s add: %v", req.ID, err)
+			} else {
+				s.searchItemAsync(item)
+			}
+		}
+		writeJSON(w, http.StatusOK, req)
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
+func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID     string `json:"id"`
+		Status string `json:"status"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	if body.Status != "pending" && body.Status != "approved" && body.Status != "declined" && body.Status != "available" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown status"})
+		return
+	}
+	existing, found := s.requests.Get(body.ID)
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "request not found"})
+		return
+	}
+	owner := existing.UserID == sess.JellyfinUserID
+	if !sess.IsAdmin && !(owner && existing.Status == "pending" && body.Status == "declined") {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "requires a Jellyfin administrator"})
+		return
+	}
+	req, _ := s.requests.Update(body.ID, func(req *MediaRequest) { req.Status = body.Status })
+	if body.Status == "approved" {
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+		if item, err := s.addCatalogItem(ctx, req.MediaType, req.TMDBID, req.Seasons, ""); err != nil {
+			log.Printf("request %s add: %v", req.ID, err)
+		} else {
+			s.searchItemAsync(item)
+		}
+	}
+	writeJSON(w, http.StatusOK, req)
+}
+
+func (s *server) refreshRequestAvailability(ctx context.Context) {
+	lib, err := s.jellyfinLibrary(ctx)
+	if err != nil {
+		return
+	}
+	for _, req := range s.requests.List() {
+		if req.Status != "approved" && req.Status != "available" {
+			continue
+		}
+		item, ok := s.catalog.Get(fmt.Sprintf("%s:%d", req.MediaType, req.TMDBID))
+		if !ok {
+			continue
+		}
+		view := s.catalogView(ctx, item, lib)
+		if !view.Available {
+			continue
+		}
+		if req.MediaType == "tv" && len(req.Seasons) > 0 {
+			complete := true
+			for _, season := range req.Seasons {
+				for _, entry := range view.Seasons {
+					if entry.Number == season && view.HaveEpisodes[season] < entry.Episodes {
+						complete = false
+					}
+				}
+			}
+			if !complete {
+				continue
+			}
+		}
+		if req.Status != "available" {
+			_, _ = s.requests.Update(req.ID, func(req *MediaRequest) { req.Status = "available" })
+		}
+	}
+}
+
+func (s *server) handleRRDownloads(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": s.downloads.List()})
+}
+
+func (s *server) handleRRIndexers(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		if _, ok := s.requireSession(w, r); !ok {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"indexers": s.indexers.List()})
+	case http.MethodPost:
+		if _, ok := s.requireAdmin(w, r); !ok {
+			return
+		}
+		var body Indexer
+		if !decodeJSON(w, r, 32<<10, &body) {
+			return
+		}
+		body.ID = strings.TrimSpace(body.ID)
+		if body.ID == "" {
+			body.ID = strings.ToLower(strings.ReplaceAll(strings.TrimSpace(body.Name), " ", "-"))
+		}
+		if body.ID == "" || body.Name == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id and name are required"})
+			return
+		}
+		if err := s.indexers.Upsert(body); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, body)
+	default:
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+	}
+}
+
+func (s *server) handleRRIndexerRemove(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	if err := s.indexers.Remove(body.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+func (s *server) handleRRProfiles(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	if _, ok := s.requireSession(w, r); !ok {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"profiles": qualityProfiles, "qualities": qualityLadder})
+}
