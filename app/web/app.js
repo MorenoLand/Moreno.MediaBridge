@@ -4320,27 +4320,7 @@ function openRemoteBatch(b, sourceEl) {
   filesList.appendChild(sortNode("p", "sort-facts", "Reading files…"));
   filesSec.appendChild(filesList);
   body.appendChild(filesSec);
-  api("api/remote/jobs").then((data) => {
-    if (remoteCaseBatchId !== b.id || el.movieOverlay.hidden) return;
-    const files = (data.jobs || [])
-      .filter((job) => job.batchId === b.id)
-      .sort((a, c) => String(a.dest || a.title || "").localeCompare(String(c.dest || c.title || "")));
-    filesList.replaceChildren();
-    if (!files.length) {
-      filesList.appendChild(sortNode("p", "sort-facts", "No file details yet."));
-      return;
-    }
-    for (const job of files) {
-      const row = sortNode("div", "remote-case-file");
-      row.title = job.dest || "";
-      row.appendChild(sortNode("span", "remote-case-name", job.title || job.itemId));
-      const pct = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
-      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} · ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} · ${pct}%`));
-      filesList.appendChild(row);
-    }
-  }).catch((err) => {
-    if (remoteCaseBatchId === b.id) filesList.replaceChildren(sortNode("p", "sort-warn", String((err && err.message) || err)));
-  });
+  void fillRemoteCaseFiles(b, filesList);
 }
 
 async function openMovie(id, sourceEl) {
@@ -4742,9 +4722,58 @@ function movieLiveStamp(t, d) {
   ].join("|");
 }
 
+function updateRemoteBatchOverlay(b) {
+  const body = el.movieBody;
+  if (!body) return;
+  const frac = b.total > 0 ? b.done / b.total : (b.jobs ? b.doneJobs / b.jobs : 0);
+  const pct = Math.max(0, Math.min(100, Math.round(frac * 100)));
+  const word = body.querySelector(".movie-state-word");
+  const statePct = body.querySelector(".movie-state-pct");
+  const facts = body.querySelector(".movie-facts");
+  const fill = body.querySelector(".cellbar-fill");
+  const label = body.querySelector(".cellbar-label");
+  if (word) word.textContent = remoteJobLabel(b.status);
+  if (statePct) statePct.textContent = pct + "%";
+  if (facts) facts.textContent = `${b.doneJobs || 0} / ${b.jobs || 0} files · ${bytes(b.done)}`;
+  if (fill) fill.style.width = pct + "%";
+  if (label) label.textContent = pct + "%";
+  const filesList = body.querySelector(".remote-case-files");
+  if (filesList) void fillRemoteCaseFiles(b, filesList);
+}
+
+function fillRemoteCaseFiles(b, filesList) {
+  return api("api/remote/jobs").then((data) => {
+    if (remoteCaseBatchId !== b.id || el.movieOverlay.hidden) return;
+    const files = (data.jobs || [])
+      .filter((job) => job.batchId === b.id)
+      .sort((a, c) => String(a.dest || a.title || "").localeCompare(String(c.dest || c.title || "")));
+    filesList.replaceChildren();
+    if (!files.length) {
+      filesList.appendChild(sortNode("p", "sort-facts", "No file details yet."));
+      return;
+    }
+    for (const job of files) {
+      const row = sortNode("div", "remote-case-file");
+      row.title = job.dest || "";
+      row.appendChild(sortNode("span", "remote-case-name", job.title || job.itemId));
+      const pct = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
+      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} · ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} · ${pct}%`));
+      filesList.appendChild(row);
+    }
+  }).catch((err) => {
+    if (remoteCaseBatchId === b.id) filesList.replaceChildren(sortNode("p", "sort-warn", String((err && err.message) || err)));
+  });
+}
+
 async function refreshMovieOverlay() {
+  if (el.movieOverlay.hidden) return;
+  if (remoteCaseBatchId != null) {
+    const batch = (lastData && lastData.remoteBatches || []).find((item) => item.id === remoteCaseBatchId);
+    if (batch) updateRemoteBatchOverlay(batch);
+    return;
+  }
   const id = movieOpenId;
-  if (id == null || el.movieOverlay.hidden) return;
+  if (id == null) return;
   const t = torrentById(id);
   if (!t) return;
   let d = movieDetail;
