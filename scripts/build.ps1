@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build the mtview binary.
+    Build the mediabridge binary.
 
 .DESCRIPTION
     Produces a single self-contained executable. The web assets are embedded at
@@ -30,7 +30,7 @@ if (-not $OutputDir) {
 
 $ldflags = @('-s', '-w')
 if ($Version) {
-    $ldflags += "-X main.version=$Version"
+    $ldflags += "-X moreno.mediabridge/app.version=$Version"
 }
 $ldflagsStr = ($ldflags -join ' ')
 
@@ -45,8 +45,8 @@ function Invoke-Build {
         [string] $Suffix = ''
     )
 
-    $name = "mtview$Suffix.exe"
-    if ($Goos -ne 'windows') { $name = "mtview$Suffix" }
+    $name = "mediabridge$Suffix.exe"
+    if ($Goos -ne 'windows') { $name = "mediabridge$Suffix" }
     $out = Join-Path $OutputDir $name
 
     Write-Host "building $Label -> $out" -ForegroundColor Cyan

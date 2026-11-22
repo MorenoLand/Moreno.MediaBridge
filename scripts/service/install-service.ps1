@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Install mtview as a Windows service using NSSM.
+    Install MediaBridge as a Windows service using NSSM.
 
 .DESCRIPTION
-    Registers an auto-start service running mtview.exe. Logs are written under
-    the install directory so they survive a reboot and are easy to tail.
+    Registers an auto-start service running mediabridge.exe. Logs are written
+    under the install directory so they survive a reboot and are easy to tail.
 
     Run this from an elevated PowerShell prompt.
 
@@ -12,16 +12,16 @@
     .\scripts\install-service.ps1 -NssmPath 'C:\Tools\nssm.exe'
 
 .EXAMPLE
-    .\scripts\install-service.ps1 -ServiceName mtview -NssmPath 'C:\Tools\nssm.exe' -DisplayName 'Transfers'
+    .\scripts\install-service.ps1 -ServiceName MediaBridge -NssmPath 'C:\Tools\nssm.exe' -DisplayName 'Transfers'
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
     [string] $NssmPath,
 
-    [string] $ServiceName    = 'mtview',
-    [string] $DisplayName    = 'mtview',
-    [string] $Description    = 'Read-only Transmission dashboard authenticated by Jellyfin',
+    [string] $ServiceName    = 'MediaBridge',
+    [string] $DisplayName    = 'MediaBridge',
+    [string] $Description    = 'Jellyfin-authenticated downloads, library, and requests dashboard',
     [string] $InstallDir     = '',
     [string] $ConfigPath     = 'config.json',
     [string] $StartType      = 'SERVICE_AUTO_START'
@@ -50,9 +50,9 @@ if (-not (Test-Path $NssmPath)) {
     throw "nssm.exe not found at: $NssmPath"
 }
 
-$exe = Join-Path $InstallDir 'mtview.exe'
+$exe = Join-Path $InstallDir 'mediabridge.exe'
 if (-not (Test-Path $exe)) {
-    throw "mtview.exe not found at: $exe`nBuild it first with .\scripts\build.ps1"
+    throw "mediabridge.exe not found at: $exe`nBuild it first with .\scripts\build.ps1"
 }
 
 $config = Join-Path $InstallDir $ConfigPath
@@ -76,8 +76,8 @@ Write-Host "installing '$ServiceName' from $exe" -ForegroundColor Cyan
 & $NssmPath set $ServiceName AppParameters "-config `"$config`"" | Out-Null
 
 # Log to file rather than the NSSM console so `Get-Content -Wait` works.
-& $NssmPath set $ServiceName AppStdout (Join-Path $InstallDir 'mtview.out.log') | Out-Null
-& $NssmPath set $ServiceName AppStderr (Join-Path $InstallDir 'mtview.err.log') | Out-Null
+& $NssmPath set $ServiceName AppStdout (Join-Path $InstallDir 'mediabridge.out.log') | Out-Null
+& $NssmPath set $ServiceName AppStderr (Join-Path $InstallDir 'mediabridge.err.log') | Out-Null
 & $NssmPath set $ServiceName AppRotateFiles 1 | Out-Null
 & $NssmPath set $ServiceName AppRotateBytes  10485760 | Out-Null
 
@@ -90,4 +90,4 @@ Start-Service $ServiceName
 
 $svc = Get-Service -Name $ServiceName
 Write-Host "installed. status: $($svc.Status)" -ForegroundColor Green
-Write-Host "logs: $(Join-Path $InstallDir 'mtview.err.log')" -ForegroundColor DarkGray
+Write-Host "logs: $(Join-Path $InstallDir 'mediabridge.err.log')" -ForegroundColor DarkGray

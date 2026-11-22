@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Remove the mtview Windows service.
+    Remove the MediaBridge Windows service.
 
 .DESCRIPTION
     Stops and deletes the NSSM service. The binary, config and logs are left
@@ -14,7 +14,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $NssmPath,
 
-    [string] $ServiceName = 'mtview'
+    [string] $ServiceName = 'MediaBridge'
 )
 
 $ErrorActionPreference = 'Stop'

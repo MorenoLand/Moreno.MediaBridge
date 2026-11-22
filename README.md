@@ -1,5 +1,6 @@
-A Transmission dashboard with Jellyfin sign-in and remote Jellyfin sync. Sign
-in with your **Jellyfin** account, manage what is downloading, and pull movies
+# Jellyfin-authenticated downloads, library automation, and requests dashboard for Transmission
+
+Sign in with your **Jellyfin** account, manage what is downloading, and pull movies
 or whole seasons from remote Jellyfin servers into staging for Radarr/Sonarr —
 or sort them straight into your library with no arrs at all.
 

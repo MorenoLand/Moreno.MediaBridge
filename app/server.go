@@ -1,5 +1,6 @@
-// Package app implements the mtview server: Jellyfin authentication, a
-// read-only Transmission client, and the HTTP API behind the single-page UI.
+// Package app implements the MediaBridge server: Jellyfin authentication,
+// a Transmission client, library management, and the HTTP API behind the
+// single-page UI.
 //
 // The entrypoint lives in the repository root so the program can be run with
 // `go run .`; all of the real work is here.
@@ -32,7 +33,7 @@ import (
 var webAssets embed.FS
 
 // version is a var, not a const, so scripts/build.ps1 can override it with
-// -ldflags "-X moreno.tview/app.version=...".
+// -ldflags "-X moreno.mediabridge/app.version=...".
 var version = "0.1.0"
 
 type server struct {

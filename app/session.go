@@ -239,7 +239,7 @@ func (s *SessionStore) Load() {
 	}
 }
 
-const sessionCookieName = "mtview_session"
+const sessionCookieName = "mediabridge_session"
 
 // setSessionCookie writes the session cookie. secure should be true whenever
 // the app is reachable over HTTPS, including via a reverse proxy.

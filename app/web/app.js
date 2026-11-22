@@ -1,4 +1,4 @@
-// mtview front end. No framework, no build step: this is served straight from
+// mediabridge front end. No framework, no build step: this is served straight from
 // the embedded assets in the Go binary.
 //
 // API paths are relative on purpose. Combined with <base href="./"> in
@@ -144,7 +144,7 @@ let filterTimer = null;
 // Column widths persist across visits so a resized table stays resized.
 let colWidths = {};
 try {
-  colWidths = JSON.parse(localStorage.getItem("mtview-cols") || "{}") || {};
+  colWidths = JSON.parse(localStorage.getItem("mediabridge-cols") || "{}") || {};
 } catch {
   colWidths = {};
 }
@@ -220,7 +220,7 @@ function hydrateIcons(root) {
 
 function prefGet(name) {
   try {
-    return localStorage.getItem("mtview." + name);
+    return localStorage.getItem("mediabridge." + name);
   } catch {
     return null;
   }
@@ -228,7 +228,7 @@ function prefGet(name) {
 
 function prefSet(name, value) {
   try {
-    localStorage.setItem("mtview." + name, String(value));
+    localStorage.setItem("mediabridge." + name, String(value));
   } catch {
     // Non-fatal: the preference just will not stick.
   }
@@ -266,7 +266,7 @@ let lastVisible = []; // visible rows in display order, for shift-select
 // the view toggle still wins, in either direction. The key is versioned so
 // the changed default reaches anyone who stored a preference under the old
 // one rather than silently keeping the old view.
-const VIEW_KEY = "mtview-view2";
+const VIEW_KEY = "mediabridge-view2";
 let view = "cards"; // or "list"
 try {
   const saved = localStorage.getItem(VIEW_KEY);
@@ -2211,7 +2211,7 @@ function runCopyList(raw) {
 // The split is stored as a percentage of the space the two panes share, so it
 // survives window resizes instead of pinning to a pixel height.
 
-const SPLIT_KEY = "mtview.split";
+const SPLIT_KEY = "mediabridge.split";
 const SPLIT_DEFAULT = 38;
 // Floor for each pane. Below these the pane stops being usable, so the drag
 // clamps rather than letting either side collapse to nothing.
@@ -6067,7 +6067,7 @@ async function loadSort() {
   }
 }
 
-// sortPlan is the single place that decides whether the arr or mtview does the
+// sortPlan is the single place that decides whether the arr or mediabridge does the
 // work, so the button, the wording and the request can never disagree.
 function sortPlan(st) {
   const p = st.preview;
@@ -6091,7 +6091,7 @@ function sortVerdict(st, plan) {
   if (st.override) {
     return local
       ? "MediaBridge will replace the file already there."
-      : `mtview will replace the file already there, then ask ${who} to re-scan.`;
+      : `mediabridge will replace the file already there, then ask ${who} to re-scan.`;
   }
   if (local) {
     if (plan.exists.length) return "A file is already at the destination; enable replace to overwrite it.";
@@ -6100,7 +6100,7 @@ function sortVerdict(st, plan) {
   if (plan.blocked.length) {
     const m = plan.blocked[0];
     const why = m.matched && sortRejection(m) ? sortRejection(m) : `it does not have a place for ${m.name}`;
-    return `${who} will not import this: ${why} mtview can move it into ${m.destFolder ? "the same folder" : "your library"} instead.`;
+    return `${who} will not import this: ${why} mediabridge can move it into ${m.destFolder ? "the same folder" : "your library"} instead.`;
   }
   if (plan.exists.length) return `A file is already at the destination, so ${who} decides whether this replaces it.`;
   return `${who} will rename the file and put it in your library.`;
@@ -6345,7 +6345,7 @@ function renderSortResult(res) {
 
   const head = sortNode("div", "sort-done");
   head.appendChild(sortNode("p", "sort-done-title", res.summary || "Done."));
-  const how = res.engine === "move" ? "moved by mtview" : "imported by " + arrName(res.arr);
+  const how = res.engine === "move" ? "moved by mediabridge" : "imported by " + arrName(res.arr);
   head.appendChild(sortNode("p", "sort-facts", [arrName(res.arr), how].filter(Boolean).join(" · ")));
   el.sortBody.appendChild(head);
 

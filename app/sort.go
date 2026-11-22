@@ -116,7 +116,7 @@ func buildSortFiles(downloadDir string, files []TorrentFile) []SortFile {
 // sortFolder is the directory on disk holding the torrent's files. A single-file
 // torrent lives directly in the download directory; everything else lives in a
 // folder named after the torrent. Both are confirmed against the filesystem,
-// because mtview runs on the same machine as the daemon and a wrong answer here
+// because mediabridge runs on the same machine as the daemon and a wrong answer here
 // would send the arr looking at the wrong folder.
 func sortFolder(downloadDir, name string, files []TorrentFile) (string, bool) {
 	if strings.TrimSpace(downloadDir) == "" {
@@ -1102,7 +1102,7 @@ func (t *ArrTracker) previewWith(ctx context.Context, c *arrClient, folder strin
 			m.NameApprox = true
 		}
 
-		// Does the name the arr would use already exist? mtview runs beside
+		// Does the name the arr would use already exist? mediabridge runs beside
 		// the arrs, so this is the same disk they will write to.
 		if m.DestFolder != "" && m.FinalName != "" {
 			if fi, err := os.Stat(filepath.Join(m.DestFolder, m.FinalName)); err == nil && !fi.IsDir() {
@@ -1149,7 +1149,7 @@ type SortApplyRequest struct {
 	TorrentID int64 `json:"torrentId"`
 	// Arr forces a specific app; empty means "whichever the preview chose".
 	Arr string `json:"arr"`
-	// Engine is "arr" (let the arr import it) or "move" (mtview moves it).
+	// Engine is "arr" (let the arr import it) or "move" (mediabridge moves it).
 	Engine string   `json:"engine"`
 	Paths  []string `json:"paths"`
 	// Copy leaves the source in place; it is only meaningful for "move".
@@ -1229,7 +1229,7 @@ func (t *ArrTracker) SortApply(ctx context.Context, td TorrentDetails, req SortA
 	useMove := strings.EqualFold(strings.TrimSpace(req.Engine), "move") || req.Override
 	if req.Override && !strings.EqualFold(strings.TrimSpace(req.Engine), "move") {
 		res.Warnings = append(res.Warnings,
-			fmt.Sprintf("%s cannot be told to replace an existing file, so mtview moved it instead and asked %s to re-scan", arrTitle(preview.Arr), arrTitle(preview.Arr)))
+			fmt.Sprintf("%s cannot be told to replace an existing file, so mediabridge moved it instead and asked %s to re-scan", arrTitle(preview.Arr), arrTitle(preview.Arr)))
 	}
 	if useMove {
 		res.Engine = "move"
@@ -1363,7 +1363,7 @@ func sortAdoptSubtitles(preview SortPreview, selected []SortMatch, req SortApply
 				continue
 			}
 			res.Moved = append(res.Moved, SortMove{From: f.Path, To: target})
-			res.Warnings = append(res.Warnings, fmt.Sprintf("%s did not import the subtitle, so mtview moved it in beside the video", arrTitle(preview.Arr)))
+			res.Warnings = append(res.Warnings, fmt.Sprintf("%s did not import the subtitle, so mediabridge moved it in beside the video", arrTitle(preview.Arr)))
 		}
 	}
 }

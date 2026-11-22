@@ -16,7 +16,7 @@
 /remote-jobs.json.tmp
 
 # Build output
-/mtview.exe
+/mediabridge.exe
 /dist/
 *.exe
 *.exe~
