@@ -2849,7 +2849,9 @@ body.is-embedded .login-wrap {
   border-top: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
-#findrr-results { max-height: 55vh; }
+#findrr-results { max-height: 55vh; padding: 4px 18px 8px; }
+#findrr-form { padding: 4px 18px 10px; }
+#findrr-msg { margin: 8px 18px 0; }
 #findrr-modal .modal-card { width: min(760px, 94vw); }
 .remote-crumb { display: flex; align-items: center; gap: 6px; margin: 2px 0 6px; }
 .remote-crumb-btn {
