@@ -3227,6 +3227,7 @@ body.is-embedded .login-wrap {
   background-size: 13px;
 }
 .rr-sort option { background: #1b1f28; color: var(--text); }
+.rr-hint { margin: 0 0 12px; color: var(--muted); font-size: 11.5px; }
 .rr-section { margin-bottom: 18px; }
 .rr-section-title { margin: 0 0 8px; font-size: 13px; font-weight: 600; color: var(--text); }
 .rr-body:has(.rr-remote) { padding: 0; overflow: hidden; }

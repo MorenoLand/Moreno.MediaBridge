@@ -7684,8 +7684,8 @@ async function mbRenderIndexers() {
         <div class="rr-form-actions"><button type="submit" class="primary-btn">Add indexer</button></div>
       </form>`
     : "";
-  mbBody.innerHTML = form + (rows || `<p class="rr-empty">No indexers configured.</p>`);
-  const elForm = document.getElementById("rr-index-form");
+  const bypass = `<p class="rr-hint">Anti-bot bypass: ${data.solver ? "FlareSolverr/Byparr connected" : "off — set solver.enabled in config.json"}</p>`;
+  mbBody.innerHTML = form + bypass + (rows || `<p class="rr-empty">No indexers configured.</p>`);  const elForm = document.getElementById("rr-index-form");
   if (elForm) {
     elForm.addEventListener("submit", async (ev) => {
       ev.preventDefault();

@@ -109,6 +109,9 @@ Everything lives in `config.json` next to the binary. Copy
 | `rr.searchIntervalMinutes` | `30` | Minimum gap between searches for the same title. |
 | `rr.maxGrabs` | `3` | Cap on automatic grabs per search pass. |
 | `rr.profile` | `hd-1080p` | Default quality profile (`any`, `sd`, `hd-720p`, `hd-1080p`, `ultra-hd`). |
+| `solver.enabled` | `false` | Retry challenged indexer requests through a FlareSolverr or Byparr instance. |
+| `solver.url` | `http://127.0.0.1:8191` | Solver `/v1` endpoint. |
+| `solver.timeoutSeconds` | `60` | Maximum time for one bypass attempt. |
 
 Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 `MEDIABRIDGE_JELLYFIN_URL`, `MEDIABRIDGE_JELLYFIN_DEVICE_ID`,
