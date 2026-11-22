@@ -2726,6 +2726,97 @@ function seriesKeyOf(t) {
   return m[1].replace(/[._]+/g, " ").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
+const groupCardPool = new Map();
+
+function buildGroupCard(key) {
+  const card = document.createElement("div");
+  card.className = "card group-card";
+  const poster = document.createElement("div");
+  poster.className = "card-poster";
+  card.appendChild(poster);
+  const badge = document.createElement("span");
+  badge.className = "card-type tv";
+  badge.textContent = "SERIES";
+  card.appendChild(badge);
+  const season = document.createElement("span");
+  season.className = "card-season";
+  card.appendChild(season);
+  const shade = document.createElement("div");
+  shade.className = "card-shade";
+  const nm = document.createElement("div");
+  nm.className = "card-name";
+  shade.appendChild(nm);
+  const metaEl = document.createElement("div");
+  metaEl.className = "card-meta";
+  shade.appendChild(metaEl);
+  const bar = document.createElement("div");
+  bar.className = "card-bar";
+  const fill = document.createElement("div");
+  fill.className = "card-bar-fill";
+  bar.appendChild(fill);
+  shade.appendChild(bar);
+  card.appendChild(shade);
+  const ids = [];
+  card.addEventListener("click", () => {
+    if (ids.every((id) => selected.has(id))) return;
+    selected.clear();
+    ids.forEach((id) => selected.add(id));
+    anchorId = ids[0];
+    focusId = ids[0];
+    renderCached();
+  });
+  card.addEventListener("dblclick", (ev) => {
+    ev.preventDefault();
+    openMovie(ids[0], poster);
+  });
+  card.addEventListener("contextmenu", (ev) => {
+    ev.preventDefault();
+    if (!ids.every((id) => selected.has(id))) {
+      selected.clear();
+      ids.forEach((id) => selected.add(id));
+      anchorId = ids[0];
+      focusId = ids[0];
+      renderCached();
+    }
+    openMenu(ev.clientX, ev.clientY);
+  });
+  return { card, ids, poster, nm, metaEl, seasonEl: season, fill };
+}
+
+function updateGroupCard(entry, g) {
+  const first = g.members[0];
+  const art = artCache.get(first.id) || null;
+  const title = (art && art.title) || g.key.replace(/\b\w/g, (c) => c.toUpperCase());
+  if (entry.nm.textContent !== title) entry.nm.textContent = title;
+  if (art && art.poster && entry.poster.dataset.url !== art.poster) {
+    entry.poster.style.backgroundImage = `url("${art.poster}")`;
+    entry.poster.dataset.url = art.poster;
+    entry.poster.classList.add("has-art");
+    const fb = entry.poster.querySelector(".card-fallback");
+    if (fb) fb.remove();
+  }
+  const active = g.members.filter((m) => transferring(m)).length;
+  const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
+  const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
+  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} Â· ${active ? `${active} active Â· ` : ""}${bytes(total)}`;
+  if (entry.metaEl.textContent !== label) entry.metaEl.textContent = label;
+  entry.card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
+  const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
+  seasonNumbers.sort((a, b) => a - b);
+  const seasonText = seasonNumbers.length
+    ? (seasonNumbers[0] === seasonNumbers[seasonNumbers.length - 1]
+      ? `S${pad2(seasonNumbers[0])}`
+      : `S${pad2(seasonNumbers[0])}-S${pad2(seasonNumbers[seasonNumbers.length - 1])}`)
+    : "";
+  entry.seasonEl.hidden = !seasonText;
+  if (seasonText && entry.seasonEl.textContent !== seasonText) entry.seasonEl.textContent = seasonText;
+  entry.fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+  entry.ids.length = 0;
+  entry.ids.push(...g.members.map((m) => m.id));
+  const allSelected = entry.ids.every((id) => selected.has(id));
+  entry.card.classList.toggle("selected", allSelected);
+}
+
 function renderGroupCards(rows, batches) {
   lastVisible = rows;
   const groups = [];
@@ -2745,110 +2836,62 @@ function renderGroupCards(rows, batches) {
     }
     g.members.push(t);
   }
-  el.cards.replaceChildren();
-  const fragment = document.createDocumentFragment();
-  const torrentCard = (t) => {
+  const liveKeys = new Set();
+  const ordered = [];
+  for (const t of singles) {
     let card = cardPool.get(t.id);
     if (!card) {
       card = cardFor(t);
       cardPool.set(t.id, card);
     }
-    return card;
-  };
-  for (const t of singles) fragment.appendChild(torrentCard(t));
+    ordered.push(card);
+    liveKeys.add("t" + t.id);
+  }
   for (const g of groups) {
     if (g.members.length === 1) {
-      fragment.appendChild(torrentCard(g.members[0]));
+      const t = g.members[0];
+      let card = cardPool.get(t.id);
+      if (!card) {
+        card = cardFor(t);
+        cardPool.set(t.id, card);
+      }
+      ordered.push(card);
+      liveKeys.add("t" + t.id);
       continue;
     }
-    const first = g.members[0];
-    const art = artCache.get(first.id) || null;
-    const card = document.createElement("div");
-    card.className = "card group-card";
-    const poster = document.createElement("div");
-    poster.className = "card-poster";
-    if (art && art.poster) {
-      poster.style.backgroundImage = `url("${art.poster}")`;
-      poster.classList.add("has-art");
-    } else {
-      const fb = document.createElement("div");
-      fb.className = "card-fallback";
-      fb.textContent = "?";
-      poster.appendChild(fb);
+    const key = "g:" + g.key;
+    let entry = groupCardPool.get(key);
+    if (!entry) {
+      entry = buildGroupCard(key);
+      groupCardPool.set(key, entry);
     }
-    card.appendChild(poster);
-    const badge = document.createElement("span");
-    badge.className = "card-type tv";
-    badge.textContent = "SERIES";
-    card.appendChild(badge);
-    const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
-    seasonNumbers.sort((a, b) => a - b);
-    const season = document.createElement("span");
-    season.className = "card-season";
-    if (seasonNumbers.length) {
-      season.textContent = seasonNumbers[0] === seasonNumbers[seasonNumbers.length - 1]
-        ? `S${pad2(seasonNumbers[0])}`
-        : `S${pad2(seasonNumbers[0])}-S${pad2(seasonNumbers[seasonNumbers.length - 1])}`;
-    } else {
-      season.hidden = true;
-    }
-    card.appendChild(season);
-    const shade = document.createElement("div");
-    shade.className = "card-shade";
-    const title = (art && art.title) || g.key.replace(/\b\w/g, (c) => c.toUpperCase());
-    const nm = document.createElement("div");
-    nm.className = "card-name";
-    nm.textContent = title;
-    shade.appendChild(nm);
-    const active = g.members.filter((m) => transferring(m)).length;
-    const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
-    const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
-    const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} · ${active ? `${active} active · ` : ""}${bytes(total)}`;
-    const metaEl = document.createElement("div");
-    metaEl.className = "card-meta";
-    metaEl.textContent = label;
-    shade.appendChild(metaEl);
-    const bar = document.createElement("div");
-    bar.className = "card-bar";
-    const fill = document.createElement("div");
-    fill.className = "card-bar-fill";
-    fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
-    bar.appendChild(fill);
-    shade.appendChild(bar);
-    card.appendChild(shade);
-    const ids = g.members.map((m) => m.id);
-    const allSelected = ids.every((id) => selected.has(id));
-    card.classList.toggle("selected", allSelected);
-    card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
-    card.addEventListener("click", () => {
-      if (allSelected) return;
-      selected.clear();
-      ids.forEach((id) => selected.add(id));
-      anchorId = ids[0];
-      focusId = ids[0];
-      renderCached();
-    });
-    card.addEventListener("dblclick", (ev) => {
-      ev.preventDefault();
-      openMovie(first.id, card.querySelector(".card-poster") || card);
-    });
-    card.addEventListener("contextmenu", (ev) => {
-      ev.preventDefault();
-      selected.clear();
-      ids.forEach((id) => selected.add(id));
-      anchorId = ids[0];
-      focusId = ids[0];
-      renderCached();
-      openMenu(ev.clientX, ev.clientY);
-    });
-    fragment.appendChild(card);
+    updateGroupCard(entry, g);
+    ordered.push(entry.card);
+    liveKeys.add(key);
   }
-  el.cards.replaceChildren(fragment);
+  for (const [key, entry] of groupCardPool) {
+    if (!liveKeys.has(key)) {
+      entry.card.remove();
+      groupCardPool.delete(key);
+    }
+  }
+  for (const [id, card] of cardPool) {
+    if (!liveKeys.has("t" + id)) {
+      card.remove();
+      cardPool.delete(id);
+    }
+  }
+  const kids = el.cards.children;
+  const sameOrder = ordered.length === kids.length && ordered.every((c, i) => kids[i] === c);
+  if (!sameOrder) {
+    for (const c of ordered) el.cards.appendChild(c);
+  }
   renderRemoteBatches(batches || []);
   if (el.cardsEmpty) {
     el.cardsEmpty.remove();
     el.cardsEmpty = null;
   }
+  paintCards();
   cardDiag();
   for (const g of groups) {
     const t = g.members[0];
@@ -5563,6 +5606,8 @@ if (el.groupSeriesBtn) {
     applyGroupState();
     cardPool.forEach((c) => c.remove());
     cardPool.clear();
+    groupCardPool.forEach((e) => e.card.remove());
+    groupCardPool.clear();
     renderCached();
   });
 }
