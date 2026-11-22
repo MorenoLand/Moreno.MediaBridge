@@ -118,6 +118,9 @@ Everything lives in `config.json` next to the binary. Copy
 | `solver.enabled` | `false` | Retry challenged indexer requests through a FlareSolverr or Byparr instance. |
 | `solver.url` | `http://127.0.0.1:8191` | Solver `/v1` endpoint. |
 | `solver.timeoutSeconds` | `60` | Maximum time for one bypass attempt. |
+| `webhook.enabled` | `false` | POST request lifecycle events to one endpoint. |
+| `webhook.url` | *(none)* | Webhook receiver URL. |
+| `webhook.events` | `[]` | `pending`, `approved`, `available`, `declined`, `failed`; empty means all. |
 
 Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 `MEDIABRIDGE_JELLYFIN_URL`, `MEDIABRIDGE_JELLYFIN_DEVICE_ID`,

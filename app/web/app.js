@@ -5279,6 +5279,19 @@ function renderRemoteBrowse() {
       const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
       meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
+      const tmdbID = parseInt((item.providerIds && item.providerIds.Tmdb) || "0", 10);
+      if (tmdbID > 0) {
+        row.classList.add("remote-clickable");
+        row.tabIndex = 0;
+        const open = () => {
+          mbRemoteLeave();
+          void mbOpenTitle(item.type === "Series" ? "tv" : "movie", tmdbID);
+        };
+        row.addEventListener("click", (ev) => { if (!ev.target.closest("button")) open(); });
+        row.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+        });
+      }
       const actions = remoteNode("div", "remote-card-actions");
       if (item.type === "Series") {
         actions.appendChild(remoteIconButton("Download all seasons", '<path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path>', () => void queueAllSeasons(item)));
@@ -7819,6 +7832,14 @@ async function mbRenderSettings() {
     </section>
     <section class="rr-form">
       <div class="rr-form-head">
+        <div><h3>Webhooks</h3><p>POST request events to one endpoint; no events selected means all</p></div>
+      </div>
+      <label class="rr-check wide"><input type="checkbox" name="webhookEnabled"${data.webhookEnabled ? " checked" : ""}> Enable webhook</label>
+      <label class="wide">Webhook URL<input name="webhookURL" value="${mbEscape(data.webhookURL || "")}" placeholder="https://example.com/hooks/mediabridge"></label>
+      <div class="rr-languages wide">${(data.webhookEventNames || []).map((name) => `<label class="rr-check"><input type="checkbox" name="webhookEvent" value="${mbEscape(name)}"${(data.webhookEvents || []).includes(name) ? " checked" : ""}> ${mbEscape(name)}</label>`).join("")}</div>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
         <div><h3>Users</h3><p>Per Jellyfin account request and auto-approve policy</p></div>
       </div>
       <div class="rr-users wide">${users.length ? users.map((user) => `<div class="rr-user-row" data-user-id="${mbEscape(user.id)}" data-user-name="${mbEscape(user.name)}">
@@ -7857,6 +7878,9 @@ async function mbRenderSettings() {
           solverEnabled: fd.get("solverEnabled") === "on",
           solverURL: fd.get("solverURL"),
           solverTimeoutSeconds: parseInt(fd.get("solverTimeoutSeconds"), 10) || 60,
+          webhookEnabled: fd.get("webhookEnabled") === "on",
+          webhookURL: fd.get("webhookURL"),
+          webhookEvents: [...form.querySelectorAll('input[name="webhookEvent"]:checked')].map((input) => input.value),
         }),
       });
       mbSay("Settings saved");

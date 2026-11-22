@@ -68,6 +68,15 @@ type Config struct {
 	// Solver points at a FlareSolverr or Byparr instance. When enabled, indexer
 	// requests that hit a Cloudflare challenge are retried through it.
 	Solver SolverConfig `json:"solver"`
+	// Webhook posts request lifecycle events to one endpoint.
+	Webhook WebhookConfig `json:"webhook"`
+}
+
+// WebhookConfig is the optional outbound event hook.
+type WebhookConfig struct {
+	Enabled bool     `json:"enabled"`
+	URL     string   `json:"url"`
+	Events  []string `json:"events"`
 }
 
 // SolverConfig is the anti-bot bridge used for protected indexers.
@@ -79,11 +88,11 @@ type SolverConfig struct {
 
 // RRConfig tunes native library automation.
 type RRConfig struct {
-	AutoSearch            bool    `json:"autoSearch"`
-	AutoApprove           bool    `json:"autoApprove"`
-	SearchIntervalMinutes int     `json:"searchIntervalMinutes"`
-	MaxGrabs              int     `json:"maxGrabs"`
-	Profile               string  `json:"profile"`
+	AutoSearch            bool     `json:"autoSearch"`
+	AutoApprove           bool     `json:"autoApprove"`
+	SearchIntervalMinutes int      `json:"searchIntervalMinutes"`
+	MaxGrabs              int      `json:"maxGrabs"`
+	Profile               string   `json:"profile"`
 	MaxResolution         int      `json:"maxResolution"`
 	MovieMaxSizeGB        float64  `json:"movieMaxSizeGB"`
 	TVMaxSizeGB           float64  `json:"tvMaxSizeGB"`

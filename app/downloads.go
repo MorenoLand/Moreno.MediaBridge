@@ -211,6 +211,10 @@ func (s *server) processNativeDownloads(ctx context.Context) {
 			log.Printf("native import remove %s: %v", tor.Name, rerr)
 		}
 		s.downloads.Update(dl.Hash, func(d *Download) { d.Status = "imported"; d.Error = "" })
+		s.notify("available", MediaRequest{
+			ID: dl.ItemID, MediaType: dl.MediaType, TMDBID: dl.TMDBID,
+			Title: dl.Title, Status: "available",
+		}, "Imported into the library")
 		_, _ = s.catalog.Update(dl.ItemID, func(item *CatalogItem) {
 			item.LastImport = time.Now().UTC()
 			if dl.MediaType == "movie" {

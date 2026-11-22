@@ -562,6 +562,7 @@ func (s *server) handleRRRequests(w http.ResponseWriter, r *http.Request) {
 				s.searchItemAsync(item)
 			}
 		}
+		s.notify(status, req, "Request created")
 		writeJSON(w, http.StatusOK, req)
 	default:
 		methodNotAllowed(w, http.MethodGet, http.MethodPost)
@@ -600,6 +601,7 @@ func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req, _ := s.requests.Update(body.ID, func(req *MediaRequest) { req.Status = body.Status })
+	s.notify(body.Status, req, "Request status changed")
 	if body.Status == "approved" {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		defer cancel()
@@ -654,6 +656,7 @@ func (s *server) handleRRRequestRemove(w http.ResponseWriter, r *http.Request) {
 		s.cancelDownloadsForItem(ctx, itemID)
 		cancel()
 	}
+	s.notify("declined", req, "Request removed")
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
 }
 
@@ -903,6 +906,8 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 			"allowedLanguages": s.cfg.RR.AllowedLanguages, "allowMultiAudio": s.cfg.RR.AllowMultiAudio,
 			"libraryMovies": s.cfg.Library.Movies, "libraryTV": s.cfg.Library.TV, "libraryMode": s.cfg.Library.Mode,
 			"solverEnabled": s.cfg.Solver.Enabled, "solverURL": s.cfg.Solver.URL, "solverTimeoutSeconds": s.cfg.Solver.TimeoutSeconds,
+			"webhookEnabled": s.cfg.Webhook.Enabled, "webhookURL": s.cfg.Webhook.URL, "webhookEvents": s.cfg.Webhook.Events,
+			"webhookEventNames": webhookEventNames,
 			"languages": []map[string]string{
 				{"code": "en", "name": "English"}, {"code": "ru", "name": "Russian"},
 				{"code": "uk", "name": "Ukrainian"}, {"code": "fr", "name": "French"},
@@ -940,6 +945,9 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		SolverEnabled         bool     `json:"solverEnabled"`
 		SolverURL             string   `json:"solverURL"`
 		SolverTimeoutSeconds  int      `json:"solverTimeoutSeconds"`
+		WebhookEnabled        bool     `json:"webhookEnabled"`
+		WebhookURL            string   `json:"webhookURL"`
+		WebhookEvents         []string `json:"webhookEvents"`
 	}
 	if !decodeJSON(w, r, 32<<10, &body) {
 		return
@@ -1002,6 +1010,29 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "solver timeout must be between 5 and 300 seconds"})
 		return
 	}
+	webhookURL := strings.TrimSpace(body.WebhookURL)
+	if body.WebhookEnabled && !validWebhookURL(webhookURL) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "webhook URL must be http or https"})
+		return
+	}
+	eventNames := map[string]bool{}
+	for _, name := range webhookEventNames {
+		eventNames[name] = true
+	}
+	var webhookEvents []string
+	seenEvents := map[string]bool{}
+	for _, name := range body.WebhookEvents {
+		name = strings.ToLower(strings.TrimSpace(name))
+		if name == "" || seenEvents[name] {
+			continue
+		}
+		if !eventNames[name] {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown webhook event " + name})
+			return
+		}
+		seenEvents[name] = true
+		webhookEvents = append(webhookEvents, name)
+	}
 	s.cfg.RR.Profile = body.Profile
 	s.cfg.RR.MaxResolution = body.MaxResolution
 	s.cfg.RR.MovieMaxSizeGB = body.MovieMaxSizeGB
@@ -1022,6 +1053,9 @@ func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
 	s.cfg.Solver.URL = solverURL
 	s.cfg.Solver.TimeoutSeconds = timeout
 	activeSolver = newSolverClient(s.cfg.Solver)
+	s.cfg.Webhook.Enabled = body.WebhookEnabled
+	s.cfg.Webhook.URL = webhookURL
+	s.cfg.Webhook.Events = webhookEvents
 	if s.configFile != "" {
 		if err := saveJSON(s.configFile, s.cfg); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
