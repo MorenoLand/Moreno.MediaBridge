@@ -6190,6 +6190,24 @@ function sortNode(tag, cls, text) {
 let browsePickCallback = null;
 let browseCurrentPath = "";
 
+function browseRecentRoots() {
+  try {
+    const list = JSON.parse(localStorage.getItem("mediabridge.sortRoots") || "[]");
+    return Array.isArray(list) ? list.filter((item) => typeof item === "string" && item) : [];
+  } catch {
+    return [];
+  }
+}
+
+function rememberSortRoot(path) {
+  path = String(path || "").trim();
+  if (!path) return;
+  try {
+    const list = [path, ...browseRecentRoots().filter((item) => item !== path)].slice(0, 8);
+    localStorage.setItem("mediabridge.sortRoots", JSON.stringify(list));
+  } catch {}
+}
+
 async function openFolderPicker(start, onPick) {
   browsePickCallback = onPick;
   el.browseModal.hidden = false;
@@ -6210,9 +6228,17 @@ async function loadBrowseDir(path) {
     el.browsePath.value = browseCurrentPath;
     el.browsePick.disabled = !browseCurrentPath;
     el.browseRoots.replaceChildren();
-    for (const root of data.roots || []) {
-      const b = sortNode("button", "browse-root", root.name);
+    const seen = new Set();
+    const roots = [
+      ...browseRecentRoots().map((path) => ({ name: path, path, recent: true })),
+      ...(data.roots || []),
+    ];
+    for (const root of roots) {
+      if (seen.has(root.path)) continue;
+      seen.add(root.path);
+      const b = sortNode("button", "browse-root" + (root.recent ? " recent" : ""), root.name);
       b.type = "button";
+      b.title = root.recent ? "Recently used" : root.path;
       b.addEventListener("click", () => void loadBrowseDir(root.path));
       el.browseRoots.appendChild(b);
     }
@@ -6257,7 +6283,10 @@ function initFolderPicker() {
     const pick = browsePickCallback;
     const path = browseCurrentPath;
     closeFolderPicker();
-    if (pick && path) pick(path);
+    if (pick && path) {
+      rememberSortRoot(path);
+      pick(path);
+    }
   });
 }
 
@@ -6709,6 +6738,7 @@ async function applySort() {
   if (!st || !st.preview || st.done) return;
   const plan = sortPlan(st);
   if (!plan.selected.length) return;
+  if (st.destRoot) rememberSortRoot(st.destRoot);
 
   const body = {
     torrentId: st.remoteBatchId ? 0 : st.id,
