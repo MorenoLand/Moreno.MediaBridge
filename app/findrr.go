@@ -470,7 +470,7 @@ func (s *server) handleFindrr(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !s.cfg.Torrentio.Enabled {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Torrentio is not enabled"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Findrr is not enabled"})
 		return
 	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))

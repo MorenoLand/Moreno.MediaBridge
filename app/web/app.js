@@ -5205,7 +5205,7 @@ function findrrRow(item) {
   row.appendChild(poster);
 
   const body = remoteNode("div", "findrr-body");
-  body.appendChild(remoteNode("p", "findrr-title", item.title || "Torrentio release"));
+  body.appendChild(remoteNode("p", "findrr-title", item.title || "release"));
   const meta = remoteNode("div", "findrr-meta");
   const resolution = findrrResolution(item.title);
   if (resolution) meta.appendChild(remoteNode("span", "findrr-badge", resolution === "2160p" ? "4K" : resolution));
@@ -5241,7 +5241,7 @@ function paintFindrr() {
   el.findrrResults.replaceChildren();
   if (!findrrItems.length) {
     el.findrrCount.textContent = "Search for a title";
-    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "Search Torrentio for a movie or show."));
+    el.findrrResults.appendChild(remoteNode("p", "findrr-empty", "Search for a movie or show."));
     return;
   }
   el.findrrCount.textContent = rows.length === findrrItems.length
@@ -5286,7 +5286,7 @@ async function runFindrr() {
   el.findrrSubmit.disabled = true;
   el.findrrSubmit.textContent = "Searching…";
   findrrMessage("");
-  el.findrrCount.textContent = "Searching Torrentio…";
+  el.findrrCount.textContent = "Searching…";
   el.findrrResults.replaceChildren();
   for (let i = 0; i < 4; i++) {
     const sk = remoteNode("div", "findrr-row findrr-skeleton");
