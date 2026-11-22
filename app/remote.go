@@ -364,18 +364,9 @@ func remoteItems(ctx context.Context, acc RemoteAccount, parent string) ([]Remot
 		return nil, err
 	}
 	views := remoteViewList(out.Items)
-	var sizes map[string]int64
-	for _, item := range out.Items {
-		if item.Type == "Series" {
-			sizes = remoteChildSizes(ctx, acc, parent, "series")
-			break
-		}
-	}
-	for i := range views {
-		if views[i].Type == "Series" && views[i].Size == 0 {
-			views[i].Size = sizes[views[i].ID]
-		}
-	}
+	// Aggregating every episode's size made the library request scale with the
+	// whole episode count, which Jellyfin's own page never does. Movies carry
+	// their size directly; series sizes are resolved in the season view.
 	return views, nil
 }
 
