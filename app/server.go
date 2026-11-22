@@ -975,6 +975,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 		"session":           session,
 		"remoteBatches":     remoteBatches,
 		"findrr":            s.cfg.Torrentio.Enabled,
+		"localSort":         s.useLocalSort(),
 		"transmissionDown":  txErr != nil,
 		"transmissionError": "",
 	}

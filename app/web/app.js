@@ -1250,7 +1250,7 @@ function render(data) {
   // session info (rates, free space), which has no user in it.
   if (el.arrRefresh) {
     const arrs = data.arrs;
-    const can = !!(arrs && arrs.enabled) && isAdmin;
+    const can = !data.localSort && !!(arrs && arrs.enabled) && isAdmin;
     el.arrRefresh.hidden = !can;
     if (el.arrRegrab) el.arrRegrab.hidden = !can;
     // Adding a download starts a transfer, so it is admin-only too.
