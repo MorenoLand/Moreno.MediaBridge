@@ -94,6 +94,9 @@ func (s *server) handleRRTitle(w http.ResponseWriter, r *http.Request) {
 		if req.MediaType != mediaType || req.TMDBID != id {
 			continue
 		}
+		if req.Status == "declined" {
+			continue
+		}
 		if !sess.IsAdmin && req.UserID != sess.JellyfinUserID {
 			continue
 		}

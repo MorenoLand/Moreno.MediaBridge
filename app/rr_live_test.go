@@ -38,6 +38,14 @@ func TestLiveDiscover(t *testing.T) {
 		}
 		t.Logf("%s: %d items, first=%q (%s)", list.path, len(items), items[0].Title, items[0].MediaType)
 	}
+	detail, err := client.TitleDetail(ctx, "movie", 603)
+	if err != nil {
+		t.Fatalf("title detail: %v", err)
+	}
+	if detail.Title == "" || detail.Overview == "" || detail.Poster == "" {
+		t.Fatalf("thin detail %+v", detail)
+	}
+	t.Logf("detail: %s (%d) %.1f/10 %d genres", detail.Title, detail.Year, detail.Rating, len(detail.Genres))
 }
 
 // TestLiveCatalogSummary checks the imported catalog against Jellyfin without
