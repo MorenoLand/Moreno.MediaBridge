@@ -5218,7 +5218,7 @@ function renderRemoteBrowse() {
   b.appendChild(crumb);
 
   const posterMode = remoteState.view && !remoteState.series;
-  const list = remoteNode("div", "remote-list remote-cards" + (posterMode ? " poster-cards" : ""));
+  const list = remoteNode("div", "remote-list remote-cards" + (posterMode ? " poster-cards" : " wide-cards"));
   b.appendChild(list);
 
   if (remoteState.series) {
@@ -5238,7 +5238,7 @@ function renderRemoteBrowse() {
       const localText = season.local ? `In library ${bytes(season.localSize)}` : "";
       meta.appendChild(remoteSub(seasonBits, localText));
       row.appendChild(meta);
-      const replace = season.local && season.size > (season.localSize || 0);
+      const replace = !!season.local;
       const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace season" : "Download season");
       btn.type = "button";
       btn.addEventListener("click", () => void queueSeason(remoteState.series, season, replace));
@@ -5271,7 +5271,7 @@ function renderRemoteBrowse() {
         all.addEventListener("click", () => void queueAllSeasons(item));
         row.appendChild(all);
       }
-      const replace = item.type !== "Series" && item.local && item.size > (item.localSize || 0);
+      const replace = item.type !== "Series" && !!item.local;
       const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : replace ? "Replace" : "Download");
       btn.type = "button";
       btn.addEventListener("click", () => {
