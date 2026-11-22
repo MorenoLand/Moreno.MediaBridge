@@ -197,6 +197,37 @@ body:has(#dash-view:not([hidden])) { padding: 0; }
 #rr-view.view:not([hidden]) { display: flex; flex: 1; min-height: 0; }
 #dash-view.library-mode .filterbar,
 #dash-view.library-mode .main { display: none; }
+#dash-view.library-mode { gap: 10px; }
+#dash-view.library-mode #rr-view {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(8, 11, 16, 0.5);
+}
+#dash-view.library-mode #rr-open { display: none; }
+#dash-view.library-mode #settings-open { margin-left: auto; }
+.rr-switch {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+}
+.rr-switch button {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.rr-switch button:hover { color: var(--text); }
+.rr-switch button.on { background: rgba(255, 255, 255, 0.13); color: var(--text); }
 #dash-view.library-mode .toolbar > button[data-action],
 #dash-view.library-mode #view-toggle,
 #dash-view.library-mode #add-open,

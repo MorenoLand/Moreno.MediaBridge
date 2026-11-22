@@ -1207,6 +1207,8 @@ function show(view) {
   el.dashView.classList.toggle("library-mode", view === "rr");
   const rr = document.getElementById("rr-view");
   if (rr) rr.hidden = view !== "rr";
+  const switcher = document.getElementById("rr-switch");
+  if (switcher) switcher.hidden = view !== "rr";
   const label = document.getElementById("rr-open-label");
   if (label) label.textContent = view === "rr" ? "Transfers" : "Library";
   if (view === "dash") void initClipboardPrompt();
@@ -7490,6 +7492,8 @@ if (mbBody) {
     if (mbView && !mbView.hidden) mbClose();
     else mbOpen("library");
   });
+  document.getElementById("rr-switch-transfers")?.addEventListener("click", mbClose);
+  document.getElementById("rr-switch-library")?.addEventListener("click", () => mbOpen("library"));
   document.getElementById("rr-back")?.addEventListener("click", mbClose);
   document.getElementById("rr-tabs")?.addEventListener("click", (ev) => {
     const btn = ev.target.closest("[data-rrtab]");
