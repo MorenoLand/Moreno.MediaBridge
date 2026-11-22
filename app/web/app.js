@@ -123,6 +123,14 @@ const el = {
   sortClose: $("sort-close"),
   sortCancel: $("sort-cancel"),
   sortApply: $("sort-apply"),
+  browseModal: $("browse-modal"),
+  browsePath: $("browse-path"),
+  browseGo: $("browse-go"),
+  browseRoots: $("browse-roots"),
+  browseDirs: $("browse-dirs"),
+  browsePick: $("browse-pick"),
+  browseCancel: $("browse-cancel"),
+  browseClose: $("browse-close"),
   identifyModal: $("identify-modal"),
   identifyForm: $("identify-form"),
   identifyQuery: $("identify-query"),
@@ -6119,6 +6127,7 @@ if (el.arrRegrab) {
 }
 
 initResizer();
+initFolderPicker();
 normalizePrefs();
 syncCardSort();
 
@@ -6178,8 +6187,81 @@ function sortNode(tag, cls, text) {
   return n;
 }
 
-function sortCheck(label, checked, onChange, disabled) {
-  const wrap = sortNode("label", "sort-check");
+let browsePickCallback = null;
+let browseCurrentPath = "";
+
+async function openFolderPicker(start, onPick) {
+  browsePickCallback = onPick;
+  el.browseModal.hidden = false;
+  el.browsePath.value = start || "";
+  el.browsePick.disabled = !start;
+  await loadBrowseDir(start || "");
+}
+
+function closeFolderPicker() {
+  browsePickCallback = null;
+  el.browseModal.hidden = true;
+}
+
+async function loadBrowseDir(path) {
+  try {
+    const data = await api("api/fs/list" + (path ? `?path=${encodeURIComponent(path)}` : ""));
+    browseCurrentPath = data.path || "";
+    el.browsePath.value = browseCurrentPath;
+    el.browsePick.disabled = !browseCurrentPath;
+    el.browseRoots.replaceChildren();
+    for (const root of data.roots || []) {
+      const b = sortNode("button", "browse-root", root.name);
+      b.type = "button";
+      b.addEventListener("click", () => void loadBrowseDir(root.path));
+      el.browseRoots.appendChild(b);
+    }
+    el.browseDirs.replaceChildren();
+    if (data.parent) {
+      const up = sortNode("button", "browse-dir", "..");
+      up.type = "button";
+      up.addEventListener("click", () => void loadBrowseDir(data.parent));
+      el.browseDirs.appendChild(up);
+    }
+    for (const dir of data.dirs || []) {
+      const b = sortNode("button", "browse-dir", dir.name);
+      b.type = "button";
+      b.title = dir.path;
+      b.addEventListener("click", () => void loadBrowseDir(dir.path));
+      el.browseDirs.appendChild(b);
+    }
+    if (!data.dirs || !data.dirs.length) {
+      el.browseDirs.appendChild(sortNode("p", "sort-facts", "No subfolders."));
+    }
+  } catch (err) {
+    el.browseDirs.replaceChildren(sortNode("p", "sort-note error", err.message));
+  }
+}
+
+function initFolderPicker() {
+  if (!el.browseModal) return;
+  el.browseClose.addEventListener("click", closeFolderPicker);
+  el.browseCancel.addEventListener("click", closeFolderPicker);
+  el.browseModal.addEventListener("click", (ev) => {
+    if (ev.target === el.browseModal) closeFolderPicker();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.browseModal.hidden) closeFolderPicker();
+  });
+  const go = () => void loadBrowseDir(el.browsePath.value.trim());
+  el.browseGo.addEventListener("click", go);
+  el.browsePath.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); go(); }
+  });
+  el.browsePick.addEventListener("click", () => {
+    const pick = browsePickCallback;
+    const path = browseCurrentPath;
+    closeFolderPicker();
+    if (pick && path) pick(path);
+  });
+}
+
+function sortCheck(label, checked, onChange, disabled) {  const wrap = sortNode("label", "sort-check");
   if (disabled) wrap.classList.add("off");
   const cb = document.createElement("input");
   cb.type = "checkbox";
@@ -6398,6 +6480,16 @@ function renderSort() {
       if (ev.key === "Enter") { ev.preventDefault(); commit(); }
     });
     row.appendChild(input);
+    const browse = sortNode("button", "ghost-btn", "Browse…");
+    browse.type = "button";
+    browse.addEventListener("click", () => {
+      void openFolderPicker(st.destRoot || "", (path) => {
+        if (!sortState) return;
+        sortState.destRoot = path;
+        loadSort();
+      });
+    });
+    row.appendChild(browse);
     const reset = sortNode("button", "ghost-btn", "Default");
     reset.type = "button";
     reset.addEventListener("click", () => {
