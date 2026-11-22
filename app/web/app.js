@@ -1,4 +1,4 @@
-// mtview front end. No framework, no build step: this is served straight from
+// mediabridge front end. No framework, no build step: this is served straight from
 // the embedded assets in the Go binary.
 //
 // API paths are relative on purpose. Combined with <base href="./"> in
@@ -123,6 +123,14 @@ const el = {
   sortClose: $("sort-close"),
   sortCancel: $("sort-cancel"),
   sortApply: $("sort-apply"),
+  browseModal: $("browse-modal"),
+  browsePath: $("browse-path"),
+  browseGo: $("browse-go"),
+  browseRoots: $("browse-roots"),
+  browseDirs: $("browse-dirs"),
+  browsePick: $("browse-pick"),
+  browseCancel: $("browse-cancel"),
+  browseClose: $("browse-close"),
   identifyModal: $("identify-modal"),
   identifyForm: $("identify-form"),
   identifyQuery: $("identify-query"),
@@ -144,7 +152,7 @@ let filterTimer = null;
 // Column widths persist across visits so a resized table stays resized.
 let colWidths = {};
 try {
-  colWidths = JSON.parse(localStorage.getItem("mtview-cols") || "{}") || {};
+  colWidths = JSON.parse(localStorage.getItem("mediabridge-cols") || "{}") || {};
 } catch {
   colWidths = {};
 }
@@ -220,7 +228,7 @@ function hydrateIcons(root) {
 
 function prefGet(name) {
   try {
-    return localStorage.getItem("mtview." + name);
+    return localStorage.getItem("mediabridge." + name);
   } catch {
     return null;
   }
@@ -228,7 +236,7 @@ function prefGet(name) {
 
 function prefSet(name, value) {
   try {
-    localStorage.setItem("mtview." + name, String(value));
+    localStorage.setItem("mediabridge." + name, String(value));
   } catch {
     // Non-fatal: the preference just will not stick.
   }
@@ -266,7 +274,7 @@ let lastVisible = []; // visible rows in display order, for shift-select
 // the view toggle still wins, in either direction. The key is versioned so
 // the changed default reaches anyone who stored a preference under the old
 // one rather than silently keeping the old view.
-const VIEW_KEY = "mtview-view2";
+const VIEW_KEY = "mediabridge-view2";
 let view = "cards"; // or "list"
 try {
   const saved = localStorage.getItem(VIEW_KEY);
@@ -1203,7 +1211,20 @@ function selectedRows() {
 
 function show(view) {
   el.loginView.hidden = view !== "login";
-  el.dashView.hidden = view !== "dash";
+  el.dashView.hidden = view === "login";
+  el.dashView.classList.toggle("library-mode", view === "rr");
+  const rr = document.getElementById("rr-view");
+  if (rr) rr.hidden = view !== "rr";
+  const libToggle = document.getElementById("rr-open");
+  if (libToggle) libToggle.classList.toggle("on", view === "rr");
+  const viewToggle = document.getElementById("view-toggle");
+  if (viewToggle) viewToggle.title = view === "rr" ? "Back to transfers" : "Toggle card view";
+  if (view === "dash" || view === "rr") {
+    try {
+      localStorage.setItem("mediabridge.view", view);
+      if (view === "rr") localStorage.setItem("mediabridge.tab", mbLib.tab);
+    } catch {}
+  }
   if (view === "dash") void initClipboardPrompt();
 }
 
@@ -1237,13 +1258,12 @@ function render(data) {
   // session info (rates, free space), which has no user in it.
   if (el.arrRefresh) {
     const arrs = data.arrs;
-    const can = !!(arrs && arrs.enabled) && isAdmin;
+    const can = !data.localSort && !!(arrs && arrs.enabled) && isAdmin;
     el.arrRefresh.hidden = !can;
     if (el.arrRegrab) el.arrRegrab.hidden = !can;
     // Adding a download starts a transfer, so it is admin-only too.
     if (el.addOpen) el.addOpen.hidden = !isAdmin;
   if (el.remoteOpen) el.remoteOpen.hidden = !isAdmin;
-  if (el.findrrOpen) el.findrrOpen.hidden = !isAdmin || !data.findrr;
     if (el.arrRegrab) {
       const missing = arrs
         ? (arrs.radarr?.unimported || 0) + (arrs.sonarr?.unimported || 0)
@@ -2211,7 +2231,7 @@ function runCopyList(raw) {
 // The split is stored as a percentage of the space the two panes share, so it
 // survives window resizes instead of pinning to a pixel height.
 
-const SPLIT_KEY = "mtview.split";
+const SPLIT_KEY = "mediabridge.split";
 const SPLIT_DEFAULT = 38;
 // Floor for each pane. Below these the pane stops being usable, so the drag
 // clamps rather than letting either side collapse to nothing.
@@ -2442,6 +2462,11 @@ function updateRemoteBatchCard(card, b) {
   else if (b.status === "cancelled") sub = "Cancelled";
   else if (b.failed) sub = `${b.failed} failed`;
   card.__meta.textContent = sub;
+  const done = Number(b.done) || 0;
+  if (card.__lastDone === undefined || done > card.__lastDone) card.__lastMoved = Date.now();
+  card.__lastDone = done;
+  const active = b.status === "downloading" && Date.now() - (card.__lastMoved || 0) < 8000;
+  card.classList.toggle("is-active", active);
   if (card.__season) {
     const seasons = b.seasons || "";
     card.__season.hidden = !seasons;
@@ -2798,7 +2823,7 @@ function updateGroupCard(entry, g) {
   const active = g.members.filter((m) => transferring(m)).length;
   const total = g.members.reduce((n, m) => n + (m.totalSize || 0), 0);
   const pct = Math.round(g.members.reduce((n, m) => n + (m.percentDone || 0) * 100, 0) / g.members.length);
-  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} Â· ${active ? `${active} active Â· ` : ""}${bytes(total)}`;
+  const label = `${g.members.length} episode${g.members.length === 1 ? "" : "s"} · ${active ? `${active} active · ` : ""}${bytes(total)}`;
   if (entry.metaEl.textContent !== label) entry.metaEl.textContent = label;
   entry.card.title = `${title}\n${label}\n${g.members.map((m) => m.name).join("\n")}`;
   const seasonNumbers = [...new Set(g.members.map((m) => episodeBadge(m.name)).filter(Boolean).map((b) => Number(b.slice(1).split("E")[0])))];
@@ -3499,7 +3524,7 @@ async function loginWith(method, username, password, remember) {
     selected.clear();
     focusId = null;
     lastDetail = null;
-    show("dash");
+    mbRestoreView();
     applyView();
     startBackdropRotation(result && result.backdrop);
     el.search.value = "";
@@ -3578,6 +3603,10 @@ for (const b of el.toolbar.querySelectorAll("button[data-action]")) {
 
 if (el.viewToggle) {
   el.viewToggle.addEventListener("click", () => {
+    if (mbView && !mbView.hidden) {
+      mbClose();
+      return;
+    }
     setView(view === "cards" ? "list" : "cards");
   });
 }
@@ -4199,6 +4228,7 @@ function flipClose() {
 
 let movieOpenId = null;
 let remoteCaseBatchId = null;
+let remoteCaseTorrent = null;
 let lastFocused = null;
 
 // Remote batches get the same 3D case as a torrent. The panel is simpler
@@ -4229,11 +4259,12 @@ function openRemoteBatch(b, sourceEl) {
   ov.classList.add("opening");
   const frac = b.total > 0 ? b.done / b.total : (b.jobs ? b.doneJobs / b.jobs : 0);
   const t = {
-    id: 0, name: b.title || "Remote download", percentDone: frac,
+    id: b.id, name: b.title || "Remote download", percentDone: frac,
     status: b.status === "done" ? 0 : 4, isFinished: b.status === "done",
     totalSize: b.total, downloadedEver: b.done, rateDownload: 0, rateUpload: 0,
     eta: -1, peersConnected: 0, labels: [], downloadDir: "", art,
   };
+  remoteCaseTorrent = t;
   flipOpen(sourceEl, t);
   if (b.imageItem && !b.manual) {
     api(`api/remote/item?account=${encodeURIComponent(b.accountId)}&item=${encodeURIComponent(b.imageItem)}`)
@@ -4261,6 +4292,7 @@ function openRemoteBatch(b, sourceEl) {
   const sec = sortNode("section", "movie-section");
   sec.appendChild(sortNode("h4", null, "Download"));
   const bar = sortNode("div", "cellbar");
+  bar.classList.toggle("is-active", b.status === "downloading");
   const fill = sortNode("div", "cellbar-fill");
   fill.style.width = Math.max(0, Math.min(100, Math.round(frac * 100))) + "%";
   bar.appendChild(fill);
@@ -4304,27 +4336,7 @@ function openRemoteBatch(b, sourceEl) {
   filesList.appendChild(sortNode("p", "sort-facts", "Reading files…"));
   filesSec.appendChild(filesList);
   body.appendChild(filesSec);
-  api("api/remote/jobs").then((data) => {
-    if (remoteCaseBatchId !== b.id || el.movieOverlay.hidden) return;
-    const files = (data.jobs || [])
-      .filter((job) => job.batchId === b.id)
-      .sort((a, c) => String(a.dest || a.title || "").localeCompare(String(c.dest || c.title || "")));
-    filesList.replaceChildren();
-    if (!files.length) {
-      filesList.appendChild(sortNode("p", "sort-facts", "No file details yet."));
-      return;
-    }
-    for (const job of files) {
-      const row = sortNode("div", "remote-case-file");
-      row.title = job.dest || "";
-      row.appendChild(sortNode("span", "remote-case-name", job.title || job.itemId));
-      const pct = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
-      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} · ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} · ${pct}%`));
-      filesList.appendChild(row);
-    }
-  }).catch((err) => {
-    if (remoteCaseBatchId === b.id) filesList.replaceChildren(sortNode("p", "sort-warn", String((err && err.message) || err)));
-  });
+  void fillRemoteCaseFiles(b, filesList);
 }
 
 async function openMovie(id, sourceEl) {
@@ -4332,6 +4344,7 @@ async function openMovie(id, sourceEl) {
   if (!t) return;
   movieOpenId = id;
   remoteCaseBatchId = null;
+  remoteCaseTorrent = null;
   // Everything cached for the previous title goes with it: the still belongs
   // to another film, the panel's registry points at a box that is no longer
   // connected, and the stamp of a previous payload would let the first poll
@@ -4726,9 +4739,69 @@ function movieLiveStamp(t, d) {
   ].join("|");
 }
 
+function updateRemoteBatchOverlay(b) {
+  const body = el.movieBody;
+  if (!body) return;
+  const frac = b.total > 0 ? b.done / b.total : (b.jobs ? b.doneJobs / b.jobs : 0);
+  const pct = Math.max(0, Math.min(100, Math.round(frac * 100)));
+  const word = body.querySelector(".movie-state-word");
+  const statePct = body.querySelector(".movie-state-pct");
+  const facts = body.querySelector(".movie-facts");
+  const fill = body.querySelector(".cellbar-fill");
+  const label = body.querySelector(".cellbar-label");
+  const bar = body.querySelector(".cellbar");
+  if (bar) bar.classList.toggle("is-active", b.status === "downloading");
+  if (word) word.textContent = remoteJobLabel(b.status);
+  if (statePct) statePct.textContent = pct + "%";
+  if (facts) facts.textContent = `${b.doneJobs || 0} / ${b.jobs || 0} files · ${bytes(b.done)}`;
+  if (fill) fill.style.width = pct + "%";
+  if (label) label.textContent = pct + "%";
+  if (remoteCaseTorrent && remoteCaseTorrent.id === b.id) {
+    remoteCaseTorrent.percentDone = frac;
+    remoteCaseTorrent.totalSize = b.total;
+    remoteCaseTorrent.downloadedEver = b.done;
+    remoteCaseTorrent.status = b.status === "done" ? 0 : 4;
+    remoteCaseTorrent.isFinished = b.status === "done";
+    remoteCaseTorrent.name = b.title || remoteCaseTorrent.name;
+    repaintCaseBack(remoteCaseTorrent, movieArt);
+  }
+  const filesList = body.querySelector(".remote-case-files");
+  if (filesList) void fillRemoteCaseFiles(b, filesList);
+}
+
+function fillRemoteCaseFiles(b, filesList) {
+  return api("api/remote/jobs").then((data) => {
+    if (remoteCaseBatchId !== b.id || el.movieOverlay.hidden) return;
+    const files = (data.jobs || [])
+      .filter((job) => job.batchId === b.id)
+      .sort((a, c) => String(a.dest || a.title || "").localeCompare(String(c.dest || c.title || "")));
+    filesList.replaceChildren();
+    if (!files.length) {
+      filesList.appendChild(sortNode("p", "sort-facts", "No file details yet."));
+      return;
+    }
+    for (const job of files) {
+      const row = sortNode("div", "remote-case-file");
+      row.title = job.dest || "";
+      row.appendChild(sortNode("span", "remote-case-name", job.title || job.itemId));
+      const pct = job.total > 0 ? Math.round((job.done / job.total) * 100) : 0;
+      row.appendChild(sortNode("span", "remote-case-meta", `${remoteJobLabel(job.status)} · ${bytes(job.done)}${job.total ? ` / ${bytes(job.total)}` : ""} · ${pct}%`));
+      filesList.appendChild(row);
+    }
+  }).catch((err) => {
+    if (remoteCaseBatchId === b.id) filesList.replaceChildren(sortNode("p", "sort-warn", String((err && err.message) || err)));
+  });
+}
+
 async function refreshMovieOverlay() {
+  if (el.movieOverlay.hidden) return;
+  if (remoteCaseBatchId != null) {
+    const batch = (lastData && lastData.remoteBatches || []).find((item) => item.id === remoteCaseBatchId);
+    if (batch) updateRemoteBatchOverlay(batch);
+    return;
+  }
   const id = movieOpenId;
-  if (id == null || el.movieOverlay.hidden) return;
+  if (id == null) return;
   const t = torrentById(id);
   if (!t) return;
   let d = movieDetail;
@@ -4929,6 +5002,9 @@ async function clearClipboard() {
 
 let remoteState = null;
 let remoteTimer = null;
+let remotePicks = new Set();
+let remotePickAnchor = null;
+let remotePickContext = null;
 
 function remoteNode(tag, cls, text) {
   const n = document.createElement(tag);
@@ -4942,9 +5018,11 @@ function remoteMsg(text, isError) {
   el.remoteMsg.className = "remote-msg" + (isError ? " error" : "");
 }
 
-function openRemote() {
-  el.remoteModal.hidden = false;
+function openRemote(embedded) {
+  if (!embedded) el.remoteModal.hidden = false;
   remoteState = { accounts: [], accountId: "", view: null, series: null, views: [], items: [], seasons: [], root: "", filter: "" };
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteAddForm.hidden = true;
   el.remoteAccount.replaceChildren();
   el.remoteBrowse.replaceChildren();
@@ -4959,7 +5037,22 @@ function openRemote() {
 }
 
 function closeRemote() {
+  const embedded = document.querySelector("#rr-body .remote-card");
+  mbRemoteLeave();
+  if (embedded) {
+    mbOpen("discover");
+    return;
+  }
   el.remoteModal.hidden = true;
+}
+
+function mbRemoteLeave() {
+  const card = document.querySelector("#rr-body .remote-card");
+  if (card) {
+    card.classList.remove("rr-remote");
+    const modal = document.getElementById("remote-modal");
+    if (modal) modal.appendChild(card);
+  }
   if (remoteTimer) {
     clearInterval(remoteTimer);
     remoteTimer = null;
@@ -5042,6 +5135,8 @@ async function loadRemoteItems(view) {
   remoteState.view = view;
   remoteState.series = null;
   remoteState.filter = "";
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteSearch.value = "";
   remoteMsg("Reading " + view.name + "…");
   try {
@@ -5056,8 +5151,17 @@ async function loadRemoteItems(view) {
   renderRemoteBrowse();
 }
 
-function remoteThumb(item, fallbackId) {
-  const d = remoteNode("div", "remote-thumb");
+function remoteIconButton(title, svg, onClick) {
+  const btn = remoteNode("button", "remote-icon-btn");
+  btn.type = "button";
+  btn.title = title;
+  btn.setAttribute("aria-label", title);
+  btn.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${svg}</svg>`;
+  btn.addEventListener("click", onClick);
+  return btn;
+}
+
+function remoteThumb(item, fallbackId) {  const d = remoteNode("div", "remote-thumb");
   const id = item && item.image ? item.id : fallbackId;
   if (id && remoteState) {
     d.style.backgroundImage = `url("api/remote/image?account=${encodeURIComponent(remoteState.accountId)}&item=${encodeURIComponent(id)}")`;
@@ -5090,6 +5194,8 @@ async function loadRemoteSeasons(series) {
   if (!remoteState) return;
   remoteState.series = series;
   remoteState.filter = "";
+  remotePicks.clear();
+  remotePickAnchor = null;
   el.remoteSearch.value = "";
   remoteMsg("Reading seasons…");
   try {
@@ -5159,6 +5265,82 @@ function remoteSub(parts, localText) {
   return p;
 }
 
+function remotePickToggle(id, shift, list) {
+  const ids = (list || []).map((item) => item.id);
+  if (shift && remotePickAnchor) {
+    const from = ids.indexOf(remotePickAnchor);
+    const to = ids.indexOf(id);
+    if (from >= 0 && to >= 0) {
+      const [start, end] = from < to ? [from, to] : [to, from];
+      for (let i = start; i <= end; i++) remotePicks.add(ids[i]);
+    }
+  } else if (remotePicks.has(id)) {
+    remotePicks.delete(id);
+    remotePickAnchor = id;
+  } else {
+    remotePicks.add(id);
+    remotePickAnchor = id;
+  }
+  syncRemotePicks();
+  updateRemotePickBar();
+}
+
+function syncRemotePicks() {
+  document.querySelectorAll("[data-pick-id]").forEach((box) => {
+    box.checked = remotePicks.has(box.dataset.pickId);
+  });
+}
+
+function updateRemotePickBar() {
+  const bar = document.getElementById("remote-pickbar");
+  if (!bar) return;
+  bar.hidden = remotePicks.size === 0;
+  const label = bar.querySelector("[data-pick-count]");
+  if (label) label.textContent = `${remotePicks.size} selected`;
+}
+
+async function downloadRemotePicks() {
+  const ctx = remotePickContext;
+  if (!ctx || !remotePicks.size) return;
+  const chosen = ctx.list.filter((item) => remotePicks.has(item.id));
+  if (!chosen.length) return;
+  const noun = ctx.kind === "seasons" ? "season" : "title";
+  if (!(await askConfirm(`Download ${chosen.length} ${noun}${chosen.length === 1 ? "" : "s"}?`))) return;
+  const btn = document.querySelector("#remote-pickbar [data-pick-download]");
+  if (btn) btn.disabled = true;
+  try {
+    for (const item of chosen) {
+      if (ctx.kind === "seasons") await queueSeason(ctx.series, item, !!item.local);
+      else if (item.type === "Series") await queueAllSeasons(item);
+      else await queueMovie(item, !!item.local);
+    }
+    remotePicks.clear();
+    syncRemotePicks();
+    updateRemotePickBar();
+    remoteMsg("");
+    await loadRemoteJobs();
+  } catch (err) {
+    remoteMsg(String(err.message || err), true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function remotePickBox(id, list) {
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.className = "remote-pick";
+  box.dataset.pickId = id;
+  box.checked = remotePicks.has(id);
+  box.title = "Select";
+  box.addEventListener("click", (ev) => ev.stopPropagation());
+  box.addEventListener("change", (ev) => {
+    ev.stopPropagation();
+    remotePickToggle(id, ev.shiftKey, list);
+  });
+  return box;
+}
+
 function renderRemoteBrowse() {
   if (!remoteState) return;
   const b = el.remoteBrowse;
@@ -5182,18 +5364,46 @@ function renderRemoteBrowse() {
   });
   crumb.appendChild(back);
   if (remoteState.view) {
+    const view = remoteState.view;
     crumb.appendChild(remoteNode("span", "remote-crumb-sep", "/"));
-    crumb.appendChild(remoteNode("span", "remote-crumb-now", remoteState.view.name));
+    const viewCrumb = remoteNode("button", "remote-crumb-btn", view.name);
+    viewCrumb.type = "button";
+    viewCrumb.addEventListener("click", () => void loadRemoteItems(view));
+    crumb.appendChild(viewCrumb);
   }
   if (remoteState.series) {
+    const series = remoteState.series;
     crumb.appendChild(remoteNode("span", "remote-crumb-sep", "/"));
-    crumb.appendChild(remoteNode("span", "remote-crumb-now", remoteState.series.name));
+    const seriesCrumb = remoteNode("button", "remote-crumb-btn", series.name);
+    seriesCrumb.type = "button";
+    seriesCrumb.addEventListener("click", () => void loadRemoteSeasons(series));
+    crumb.appendChild(seriesCrumb);
   }
   b.appendChild(crumb);
 
-  if (remoteState.root) {
-    b.appendChild(remoteNode("p", "remote-dest", "Staging: " + remoteState.root));
-  }
+  const posterMode = remoteState.view && !remoteState.series;
+  const list = remoteNode("div", "remote-list remote-cards" + (posterMode ? " poster-cards" : " wide-cards"));
+  b.appendChild(list);
+  const pickbar = remoteNode("div", "remote-pickbar");
+  pickbar.id = "remote-pickbar";
+  pickbar.hidden = true;
+  pickbar.appendChild(sortNode("span", "remote-pick-count", ""));
+  pickbar.querySelector("span").dataset.pickCount = "1";
+  const clear = sortNode("button", "ghost-btn", "Clear");
+  clear.type = "button";
+  clear.addEventListener("click", () => {
+    remotePicks.clear();
+    syncRemotePicks();
+    updateRemotePickBar();
+  });
+  const download = sortNode("button", "primary-btn", "Download selected");
+  download.type = "button";
+  download.dataset.pickDownload = "1";
+  download.addEventListener("click", () => void downloadRemotePicks());
+  pickbar.appendChild(clear);
+  pickbar.appendChild(download);
+  b.insertBefore(pickbar, list);
+  updateRemotePickBar();
 
   if (remoteState.series) {
     const seasons = remoteState.seasons.filter((season) =>
@@ -5202,22 +5412,24 @@ function renderRemoteBrowse() {
       b.appendChild(remoteNode("p", "remote-empty", filter ? "No matching seasons." : "No seasons found."));
       return;
     }
+    remotePickContext = { kind: "seasons", list: seasons, series: remoteState.series };
     for (const season of seasons) {
       const row = remoteNode("div", "remote-row");
+      row.appendChild(remotePickBox(season.id, seasons));
       row.appendChild(remoteThumb(season, remoteState.series.id));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", season.name || "Season " + season.indexNumber));
       const size = season.size ? bytes(season.size) : "";
       const seasonBits = [season.indexNumber ? `Season ${season.indexNumber}` : "Season", remoteState.series.name, size].filter(Boolean);
-      const localText = season.local ? `In library ${bytes(season.localSize)}` : "";
+      const localText = season.local ? (season.localSize ? `In library ${bytes(season.localSize)}` : "In library") : "";
       meta.appendChild(remoteSub(seasonBits, localText));
       row.appendChild(meta);
-      const replace = season.local && season.size > (season.localSize || 0);
+      const replace = !!season.local;
       const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace season" : "Download season");
       btn.type = "button";
       btn.addEventListener("click", () => void queueSeason(remoteState.series, season, replace));
       row.appendChild(btn);
-      b.appendChild(row);
+      list.appendChild(row);
     }
     return;
   }
@@ -5229,31 +5441,52 @@ function renderRemoteBrowse() {
       b.appendChild(remoteNode("p", "remote-empty", filter ? "No matching titles." : "Nothing in this library."));
       return;
     }
+    remotePickContext = { kind: "items", list: items };
     for (const item of items) {
       const row = remoteNode("div", "remote-row");
+      row.appendChild(remotePickBox(item.id, items));
       row.appendChild(remoteThumb(item));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
       const type = item.type === "Series" ? "Series" : "Movie";
       const size = item.size ? bytes(item.size) : "";
-      const localText = item.local ? `In library ${bytes(item.localSize)}` : "";
+      const localText = item.local ? (item.localSize ? `In library ${bytes(item.localSize)}` : "In library") : "";
       meta.appendChild(remoteSub([type, size], localText));
       row.appendChild(meta);
-      if (item.type === "Series") {
-        const all = remoteNode("button", "ghost-btn remote-action", "All seasons");
-        all.type = "button";
-        all.addEventListener("click", () => void queueAllSeasons(item));
-        row.appendChild(all);
-      }
-      const replace = item.type !== "Series" && item.local && item.size > (item.localSize || 0);
-      const btn = remoteNode("button", item.type === "Series" ? "ghost-btn remote-action" : "primary-btn remote-action", item.type === "Series" ? "Seasons" : replace ? "Replace" : "Download");
-      btn.type = "button";
-      btn.addEventListener("click", () => {
-        if (item.type === "Series") void loadRemoteSeasons(item);
-        else void queueMovie(item, replace);
+      const tmdbID = parseInt((item.providerIds && item.providerIds.Tmdb) || "0", 10);
+      const open = () => {
+        mbRemoteLeave();
+        void mbOpenTitle(item.type === "Series" ? "tv" : "movie", tmdbID);
+      };
+      row.addEventListener("click", (ev) => {
+        if (ev.target.closest("button") || ev.target.closest("input")) return;
+        if (ev.shiftKey || ev.ctrlKey || ev.metaKey) {
+          ev.preventDefault();
+          remotePickToggle(item.id, ev.shiftKey, items);
+          return;
+        }
+        if (tmdbID > 0) open();
       });
-      row.appendChild(btn);
-      b.appendChild(row);
+      if (tmdbID > 0) {
+        row.classList.add("remote-clickable");
+        row.tabIndex = 0;
+        row.addEventListener("keydown", (ev) => {
+          if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+        });
+      }
+      const actions = remoteNode("div", "remote-card-actions");
+      if (item.type === "Series") {
+        actions.appendChild(remoteIconButton("Download all seasons", '<path d="M12 3v12"></path><path d="m7 10 5 5 5-5"></path><path d="M5 21h14"></path>', () => void queueAllSeasons(item)));
+        actions.appendChild(remoteIconButton("Choose seasons", '<path d="M8 6h13M8 12h13M8 18h13"></path><path d="M3 6h.01M3 12h.01M3 18h.01"></path>', () => void loadRemoteSeasons(item)));
+      } else {
+        const replace = !!item.local;
+        const btn = remoteNode("button", "primary-btn remote-action", replace ? "Replace" : "Download");
+        btn.type = "button";
+        btn.addEventListener("click", () => void queueMovie(item, replace));
+        actions.appendChild(btn);
+      }
+      row.appendChild(actions);
+      list.appendChild(row);
     }
     return;
   }
@@ -5264,17 +5497,19 @@ function renderRemoteBrowse() {
     return;
   }
   for (const view of views) {
-    const row = remoteNode("div", "remote-row");
+    const row = remoteNode("div", "remote-row remote-clickable");
+    row.tabIndex = 0;
     row.appendChild(remoteThumb(view));
     const meta = remoteNode("div", "remote-meta");
     meta.appendChild(remoteNode("p", "remote-name", view.name));
     meta.appendChild(remoteNode("p", "remote-sub", view.collectionType || "Library"));
     row.appendChild(meta);
-    const btn = remoteNode("button", "ghost-btn remote-action", "Open");
-    btn.type = "button";
-    btn.addEventListener("click", () => void loadRemoteItems(view));
-    row.appendChild(btn);
-    b.appendChild(row);
+    const open = () => void loadRemoteItems(view);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    });
+    list.appendChild(row);
   }
 }
 
@@ -5586,7 +5821,7 @@ if (el.findrrOpen) {
   });
   document.addEventListener("keydown", (ev) => {
     if (ev.key === "Escape" && !el.findrrModal.hidden) closeFindrr();
-    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && !el.findrrOpen.hidden) {
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "k" && el.findrrOpen && !el.findrrOpen.hidden) {
       ev.preventDefault();
       openFindrr();
     }
@@ -5612,10 +5847,9 @@ if (el.groupSeriesBtn) {
   });
 }
 
-if (el.remoteOpen) {
-  el.remoteOpen.addEventListener("click", openRemote);
-  el.remoteClose.addEventListener("click", closeRemote);
-  el.remoteCancel.addEventListener("click", closeRemote);
+if (el.remoteAccount) {
+  if (el.remoteClose) el.remoteClose.addEventListener("click", closeRemote);
+  if (el.remoteCancel) el.remoteCancel.addEventListener("click", closeRemote);
   el.remoteModal.addEventListener("click", (ev) => {
     if (ev.target === el.remoteModal) closeRemote();
   });
@@ -5893,6 +6127,7 @@ if (el.arrRegrab) {
 }
 
 initResizer();
+initFolderPicker();
 normalizePrefs();
 syncCardSort();
 
@@ -5952,8 +6187,104 @@ function sortNode(tag, cls, text) {
   return n;
 }
 
-function sortCheck(label, checked, onChange, disabled) {
-  const wrap = sortNode("label", "sort-check");
+let browsePickCallback = null;
+let browseCurrentPath = "";
+let browseRecentCache = [];
+
+async function rememberSortRoot(path) {
+  path = String(path || "").trim();
+  if (!path) return;
+  browseRecentCache = [path, ...browseRecentCache.filter((item) => item !== path)].slice(0, 8);
+  try {
+    const data = await api("api/fs/recent", { method: "POST", body: JSON.stringify({ path }) });
+    if (data && Array.isArray(data.recent)) browseRecentCache = data.recent;
+  } catch {}
+}
+
+async function openFolderPicker(start, onPick) {
+  browsePickCallback = onPick;
+  el.browseModal.hidden = false;
+  el.browsePath.value = start || "";
+  el.browsePick.disabled = !start;
+  await loadBrowseDir(start || "");
+}
+
+function closeFolderPicker() {
+  browsePickCallback = null;
+  el.browseModal.hidden = true;
+}
+
+async function loadBrowseDir(path) {
+  try {
+    const data = await api("api/fs/list" + (path ? `?path=${encodeURIComponent(path)}` : ""));
+    browseCurrentPath = data.path || "";
+    el.browsePath.value = browseCurrentPath;
+    el.browsePick.disabled = !browseCurrentPath;
+    el.browseRoots.replaceChildren();
+    if (Array.isArray(data.recent)) browseRecentCache = data.recent;
+    const seen = new Set();
+    const roots = [
+      ...browseRecentCache.map((path) => ({ name: path, path, recent: true })),
+      ...(data.roots || []),
+    ];
+    for (const root of roots) {
+      if (seen.has(root.path)) continue;
+      seen.add(root.path);
+      const b = sortNode("button", "browse-root" + (root.recent ? " recent" : ""), root.name);
+      b.type = "button";
+      b.title = root.recent ? "Recently used" : root.path;
+      b.addEventListener("click", () => void loadBrowseDir(root.path));
+      el.browseRoots.appendChild(b);
+    }
+    el.browseDirs.replaceChildren();
+    if (data.parent) {
+      const up = sortNode("button", "browse-dir", "..");
+      up.type = "button";
+      up.addEventListener("click", () => void loadBrowseDir(data.parent));
+      el.browseDirs.appendChild(up);
+    }
+    for (const dir of data.dirs || []) {
+      const b = sortNode("button", "browse-dir", dir.name);
+      b.type = "button";
+      b.title = dir.path;
+      b.addEventListener("click", () => void loadBrowseDir(dir.path));
+      el.browseDirs.appendChild(b);
+    }
+    if (!data.dirs || !data.dirs.length) {
+      el.browseDirs.appendChild(sortNode("p", "sort-facts", "No subfolders."));
+    }
+  } catch (err) {
+    el.browseDirs.replaceChildren(sortNode("p", "sort-note error", err.message));
+  }
+}
+
+function initFolderPicker() {
+  if (!el.browseModal) return;
+  el.browseClose.addEventListener("click", closeFolderPicker);
+  el.browseCancel.addEventListener("click", closeFolderPicker);
+  el.browseModal.addEventListener("click", (ev) => {
+    if (ev.target === el.browseModal) closeFolderPicker();
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && !el.browseModal.hidden) closeFolderPicker();
+  });
+  const go = () => void loadBrowseDir(el.browsePath.value.trim());
+  el.browseGo.addEventListener("click", go);
+  el.browsePath.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); go(); }
+  });
+  el.browsePick.addEventListener("click", () => {
+    const pick = browsePickCallback;
+    const path = browseCurrentPath;
+    closeFolderPicker();
+    if (pick && path) {
+      rememberSortRoot(path);
+      pick(path);
+    }
+  });
+}
+
+function sortCheck(label, checked, onChange, disabled) {  const wrap = sortNode("label", "sort-check");
   if (disabled) wrap.classList.add("off");
   const cb = document.createElement("input");
   cb.type = "checkbox";
@@ -5989,6 +6320,7 @@ async function openSort(id) {
     deleteData: true,
     override: false,
     copy: false,
+    destRoot: "",
     done: false,
   };
   el.sortModal.hidden = false;
@@ -6025,6 +6357,7 @@ async function openRemoteSort(b) {
     deleteData: false,
     override: !!b.replace,
     copy: false,
+    destRoot: "",
     done: false,
   };
   el.sortModal.hidden = false;
@@ -6048,7 +6381,7 @@ async function loadSort() {
   try {
     const p = await api(st.remoteBatchId ? "api/remote/batches/sort" : "api/torrent/sort", {
       method: "POST",
-      body: JSON.stringify(st.remoteBatchId ? { batchId: st.remoteBatchId, arr: st.arr || "" } : { id: st.id, arr: st.arr || "" }),
+      body: JSON.stringify(st.remoteBatchId ? { batchId: st.remoteBatchId, arr: st.arr || "", destRoot: st.destRoot } : { id: st.id, arr: st.arr || "", destRoot: st.destRoot }),
     });
     if (sortState !== st || token !== sortToken) return;
     sortState.done = false;
@@ -6067,7 +6400,7 @@ async function loadSort() {
   }
 }
 
-// sortPlan is the single place that decides whether the arr or mtview does the
+// sortPlan is the single place that decides whether the arr or mediabridge does the
 // work, so the button, the wording and the request can never disagree.
 function sortPlan(st) {
   const p = st.preview;
@@ -6091,7 +6424,7 @@ function sortVerdict(st, plan) {
   if (st.override) {
     return local
       ? "MediaBridge will replace the file already there."
-      : `mtview will replace the file already there, then ask ${who} to re-scan.`;
+      : `mediabridge will replace the file already there, then ask ${who} to re-scan.`;
   }
   if (local) {
     if (plan.exists.length) return "A file is already at the destination; enable replace to overwrite it.";
@@ -6100,7 +6433,7 @@ function sortVerdict(st, plan) {
   if (plan.blocked.length) {
     const m = plan.blocked[0];
     const why = m.matched && sortRejection(m) ? sortRejection(m) : `it does not have a place for ${m.name}`;
-    return `${who} will not import this: ${why} mtview can move it into ${m.destFolder ? "the same folder" : "your library"} instead.`;
+    return `${who} will not import this: ${why} mediabridge can move it into ${m.destFolder ? "the same folder" : "your library"} instead.`;
   }
   if (plan.exists.length) return `A file is already at the destination, so ${who} decides whether this replaces it.`;
   return `${who} will rename the file and put it in your library.`;
@@ -6149,6 +6482,50 @@ function renderSort() {
     return;
   }
 
+  if (p.arr === "local") {
+    const sec = sortNode("section", "sort-sec sort-dest-sec");
+    sec.appendChild(sortNode("h3", null, "Save to"));
+    const row = sortNode("div", "sort-root");
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "sort-root-input";
+    input.value = st.destRoot || "";
+    input.placeholder = "Default library root";
+    input.spellcheck = false;
+    const commit = () => {
+      const value = input.value.trim();
+      if (value === st.destRoot) return;
+      st.destRoot = value;
+      loadSort();
+    };
+    input.addEventListener("change", commit);
+    input.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") { ev.preventDefault(); commit(); }
+    });
+    row.appendChild(input);
+    const browse = sortNode("button", "ghost-btn", "Browse…");
+    browse.type = "button";
+    browse.addEventListener("click", () => {
+      void openFolderPicker(st.destRoot || "", (path) => {
+        if (!sortState) return;
+        sortState.destRoot = path;
+        loadSort();
+      });
+    });
+    row.appendChild(browse);
+    const reset = sortNode("button", "ghost-btn", "Default");
+    reset.type = "button";
+    reset.addEventListener("click", () => {
+      if (!st.destRoot) return;
+      st.destRoot = "";
+      loadSort();
+    });
+    row.appendChild(reset);
+    sec.appendChild(row);
+    sec.appendChild(sortNode("p", "sort-facts", "Applies to every file in this download. Leave blank for the configured library root."));
+    el.sortBody.appendChild(sec);
+  }
+
   // What the download holds: the videos, the subtitles, and the junk that
   // stays behind.
   const files = p.files || [];
@@ -6192,7 +6569,7 @@ function renderSort() {
   if (matches.length) {
     const sec = sortNode("section", "sort-sec");
     sec.appendChild(sortNode("h3", null, "Where it goes"));
-    for (const m of matches) sec.appendChild(sortMatchCard(st, m));
+    sec.appendChild(sortTree(st, matches));
     el.sortBody.appendChild(sec);
   }
 
@@ -6251,6 +6628,61 @@ function renderSort() {
   el.sortMsg.className = "sort-msg";
 }
 
+function sortTree(st, matches) {
+  const groups = new Map();
+  for (const m of matches) {
+    const key = m.mediaType === "episode"
+      ? `tv|${m.title}|${m.seasonNumber || 0}`
+      : `movie|${m.title}|${m.year || 0}`;
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(m);
+  }
+  const wrap = sortNode("div", "sort-tree-list");
+  for (const list of groups.values()) {
+    const first = list[0];
+    const details = document.createElement("details");
+    details.className = "sort-tree";
+    details.open = true;
+    const summary = document.createElement("summary");
+    summary.className = "sort-tree-head";
+    const title = first.title ? first.title + (first.year ? ` (${first.year})` : "") : first.name;
+    summary.appendChild(sortNode("span", "sort-tree-title", title));
+    if (first.mediaType === "episode") {
+      summary.appendChild(sortNode("span", "sort-tree-badge", `S${String(first.seasonNumber || 0).padStart(2, "0")}`));
+    }
+    summary.appendChild(sortNode("span", "sort-tree-count", `${list.length} file${list.length === 1 ? "" : "s"}`));
+    details.appendChild(summary);
+    const body = sortNode("div", "sort-tree-body");
+    if (first.destFolder) body.appendChild(sortDestLine("into", first.destFolder));
+    for (const m of list) body.appendChild(sortMatchRow(st, m));
+    details.appendChild(body);
+    wrap.appendChild(details);
+  }
+  return wrap;
+}
+
+function sortMatchRow(st, m) {
+  const row = sortNode("div", "sort-tree-row");
+  const tag = m.mediaType === "episode" ? (m.episodeLabel || "Episode") : "Movie";
+  row.appendChild(sortNode("span", "sort-tree-ep", tag));
+  const main = sortNode("div", "sort-tree-main");
+  main.appendChild(sortNode("span", "sort-file-name", m.finalName || m.name));
+  const facts = [];
+  if (m.qualityName) facts.push(m.qualityName);
+  if (m.languageNames && m.languageNames.length) facts.push(m.languageNames.join(", "));
+  if (m.releaseGroup) facts.push(m.releaseGroup);
+  if (facts.length) main.appendChild(sortNode("span", "sort-facts", facts.join(" · ")));
+  row.appendChild(main);
+  if (m.destExists) {
+    row.appendChild(sortNode("span", "sort-warn", `already there · ${m.destExistingName || ""}`));
+  } else if (!m.matched) {
+    row.appendChild(sortNode("span", "sort-warn", `${arrName(st.preview.arr)} does not know this title`));
+  } else if (m.blocked) {
+    row.appendChild(sortNode("span", "sort-warn", sortRejection(m) || "blocked"));
+  }
+  return row;
+}
+
 function sortMatchCard(st, m) {
   const chosen = st.videoSel.has(m.path);
   const card = sortNode("div", "sort-match" + (chosen ? "" : " off"));
@@ -6300,6 +6732,7 @@ async function applySort() {
   if (!st || !st.preview || st.done) return;
   const plan = sortPlan(st);
   if (!plan.selected.length) return;
+  if (st.destRoot) void rememberSortRoot(st.destRoot);
 
   const body = {
     torrentId: st.remoteBatchId ? 0 : st.id,
@@ -6311,6 +6744,7 @@ async function applySort() {
     includeSubtitle: st.subSel.size > 0,
     removeTorrent: !st.remoteBatchId && st.remove && !st.copy,
     deleteData: !st.remoteBatchId && st.remove && !st.copy && st.deleteData,
+    destRoot: st.destRoot,
   };
   const sortPath = st.remoteBatchId
     ? `api/remote/batches/sort/apply?batchId=${encodeURIComponent(st.remoteBatchId)}`
@@ -6345,7 +6779,7 @@ function renderSortResult(res) {
 
   const head = sortNode("div", "sort-done");
   head.appendChild(sortNode("p", "sort-done-title", res.summary || "Done."));
-  const how = res.engine === "move" ? "moved by mtview" : "imported by " + arrName(res.arr);
+  const how = res.engine === "move" ? "moved by mediabridge" : "imported by " + arrName(res.arr);
   head.appendChild(sortNode("p", "sort-facts", [arrName(res.arr), how].filter(Boolean).join(" · ")));
   el.sortBody.appendChild(head);
 
@@ -7147,7 +7581,7 @@ function moveAuthInk() {
     if (state.authenticated) {
       isAdmin = !!state.isAdmin;
       firstLoad = true;
-      show("dash");
+      mbRestoreView();
       applyView();
       startBackdropRotation(state.backdrop);
       showLoading();
@@ -7170,3 +7604,909 @@ function moveAuthInk() {
     show("login");
   }
 })();
+
+// ---- native library --------------------------------------------------------
+const mbLib = { tab: "discover", catalog: [], lookup: [], requests: [] };
+const mbView = document.getElementById("rr-view");
+const mbBody = document.getElementById("rr-body");
+const mbMsg = document.getElementById("rr-msg");
+const mbTitles = {
+  discover: ["Discover", "Search titles and releases, or request something new"],
+  library: ["Catalog", "Everything MediaBridge tracks, with what Jellyfin has"],
+  requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
+  remote: ["Remote Jellyfin", "Pull movies and seasons from another Jellyfin server"],
+  limits: ["Settings", "Quality, languages, and automation for native downloads"],
+  indexers: ["Indexers", "Sources used for every release search"],
+};
+
+function mbEscape(value) {
+  return escapeHTML(String(value == null ? "" : value));
+}
+
+function mbSay(text, bad) {
+  if (!mbMsg) return;
+  mbMsg.textContent = text || "";
+  mbMsg.hidden = !text;
+  mbMsg.classList.toggle("bad", !!bad);
+}
+
+function mbPoster(url, title) {
+  if (url) return `<img loading="lazy" src="${mbEscape(url)}" alt="">`;
+  const match = String(title || "").match(/[A-Za-z\u00C0-\u024F]/);
+  return `<span class="rr-poster" aria-hidden="true">${mbEscape(match ? match[0].toUpperCase() : "?")}</span>`;
+}
+
+function mbSeasons(type) {
+  if (type !== "tv") return Promise.resolve([]);
+  return askText("Seasons", "", "Season numbers to monitor, comma separated. Leave blank for all aired seasons.").then((value) => {
+    if (value === null) return null;
+    return String(value)
+      .split(",")
+      .map((part) => parseInt(part.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+  });
+}
+
+async function mbOpen(tab) {
+  if (!mbView) return;
+  if (tab) mbLib.tab = tab;
+  if (!isAdmin && (mbLib.tab === "remote" || mbLib.tab === "limits")) mbLib.tab = "discover";
+  show("rr");
+  mbRenderTabs();
+  await mbLoad();
+}
+
+function mbRestoreView() {
+  let view = "dash";
+  let tab = "discover";
+  try {
+    view = localStorage.getItem("mediabridge.view") || "dash";
+    tab = localStorage.getItem("mediabridge.tab") || "discover";
+  } catch {}
+  if (view !== "rr") {
+    show("dash");
+    return;
+  }
+  if (!mbTitles[tab]) tab = "discover";
+  if (!isAdmin && (tab === "remote" || tab === "limits")) tab = "discover";
+  mbLib.tab = tab;
+  mbOpen();
+}
+
+function mbClose() {
+  show("dash");
+  if (typeof lastData !== "undefined" && lastData) renderCached();
+}
+
+function mbSetCount(text) {
+  const node = document.getElementById("rr-count");
+  if (node) node.textContent = text || "";
+}
+
+function mbRenderTabs() {
+  document.querySelectorAll("#rr-tabs [data-rrtab]").forEach((btn) => {
+    btn.classList.toggle("on", btn.dataset.rrtab === mbLib.tab);
+  });
+  const [title, sub] = mbTitles[mbLib.tab] || mbTitles.library;
+  const titleNode = document.getElementById("rr-title");
+  const subNode = document.getElementById("rr-sub");
+  if (titleNode) titleNode.textContent = title;
+  if (subNode) subNode.textContent = sub;
+  const remoteTab = document.querySelector('#rr-tabs [data-rrtab="remote"]');
+  if (remoteTab) remoteTab.hidden = !isAdmin;
+  const limitsTab = document.querySelector('#rr-tabs [data-rrtab="limits"]');
+  if (limitsTab) limitsTab.hidden = !isAdmin;
+  mbSetCount("");
+}
+
+async function mbLoad() {
+  if (!mbBody) return;
+  const embeddedRemote = mbBody.querySelector(".remote-card");
+  if (embeddedRemote && mbLib.tab !== "remote") mbRemoteLeave();
+  mbSay("");
+  if (mbLib.tab === "remote") {
+    if (!isAdmin) {
+      mbBody.innerHTML = `<p class="rr-empty">Remote Jellyfin requires a Jellyfin administrator.</p>`;
+      return;
+    }
+    if (!embeddedRemote) {
+      const card = document.querySelector("#remote-modal .remote-card");
+      if (!card) return;
+      card.classList.add("rr-remote");
+      mbBody.replaceChildren(card);
+    }
+    openRemote(true);
+    return;
+  }
+  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  try {
+    if (mbLib.tab === "discover") await mbRenderDiscover();
+    else if (mbLib.tab === "library") await mbRenderLibrary();
+    else if (mbLib.tab === "requests") await mbRenderRequests();
+    else if (mbLib.tab === "limits") await mbRenderSettings();
+    else await mbRenderIndexers();
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbRenderDiscover() {
+  const data = await api("api/rr/discover");
+  const sections = data.sections || [];
+  const total = sections.reduce((n, s) => n + (s.items || []).length, 0);
+  mbSetCount(`${total} titles`);
+  mbBody.innerHTML = `
+    <form id="rr-discover-form" class="rr-search">
+      <input id="rr-discover-query" type="search" placeholder="Search movies and TV, or a scene release" spellcheck="false" autocomplete="off" value="${mbEscape(mbLib.discoverQuery || "")}">
+      <button type="submit" class="primary-btn">Search</button>
+    </form>
+    <div id="rr-discover-results"></div>
+    <div id="rr-discover-sections">${sections.map((section) => `
+      <section class="rr-section">
+        <h3 class="rr-section-title">${mbEscape(section.title)}</h3>
+        <div class="rr-grid">${(section.items || []).map((item) => {
+          let action = "";
+          if (item.catalogId) action = `<span class="rr-badge ${item.available ? "ok" : ""}">${item.available ? "available" : "in catalog"}</span>`;
+          else action = `<button type="button" class="ghost-btn" data-rr-act="request" data-type="${mbEscape(item.mediaType)}" data-tmdb="${item.id}">Request</button>`;
+          return `<div class="rr-item link" data-title-type="${mbEscape(item.mediaType)}" data-title-id="${item.id}">
+            ${mbPoster(item.poster, item.title)}
+            <div class="rr-item-body">
+              <div class="rr-item-title">${mbEscape(item.title)}</div>
+              <div class="rr-item-sub">${mbEscape((item.mediaType === "tv" ? "TV" : "Movie") + (item.year ? " · " + item.year : ""))}</div>
+              <div class="rr-item-actions">${action}</div>
+            </div>
+          </div>`;
+        }).join("")}</div>
+      </section>`).join("")}</div>`;
+  const form = document.getElementById("rr-discover-form");
+  const input = document.getElementById("rr-discover-query");
+  form.addEventListener("submit", (ev) => {
+    ev.preventDefault();
+    mbLib.discoverQuery = input.value.trim();
+    mbDiscoverSearch(mbLib.discoverQuery);
+  });
+  input.addEventListener("search", () => {
+    if (!input.value.trim()) {
+      mbLib.discoverQuery = "";
+      mbDiscoverSearch("");
+    }
+  });
+  if (mbLib.discoverQuery) mbDiscoverSearch(mbLib.discoverQuery);
+}
+
+function mbReleaseRow(item) {
+  const local = item.local ? `<span class="rr-badge ok">in library</span>` : "";
+  return `<div class="rr-row">
+    <div class="rr-row-main">
+      <div class="rr-row-title">${mbEscape(item.title)}${local}</div>
+      <div class="rr-row-sub">${mbEscape(`${bytes(item.size)} · ${item.seeders} seeders · ${item.magnet ? "magnet" : "file"}`)}</div>
+    </div>
+    <div class="rr-row-actions">
+      <button type="button" class="ghost-btn" data-rr-act="download" data-magnet="${mbEscape(item.magnet || "")}">Download</button>
+    </div>
+  </div>`;
+}
+
+async function mbOpenTitle(mediaType, id, fromPerson) {
+  mbLib.returnTab = mbLib.tab || "discover";
+  mbLib.currentTitle = { mediaType, id };
+  mbLib.titleFromPerson = fromPerson || 0;
+  mbSetCount("");
+  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  try {
+    const data = await api(`api/rr/title?type=${encodeURIComponent(mediaType)}&id=${id}`);
+    const d = data.detail || {};
+    const catalog = data.catalog;
+    const request = data.request;
+    const bits = [d.year, d.runtime ? `${d.runtime} min` : "", d.status, d.seasonCount ? `${d.seasonCount} seasons` : "", d.rating ? `${d.rating.toFixed(1)} (${d.votes || 0})` : ""].filter(Boolean);
+    const genres = (d.genres || []).join(" · ");
+    const orgs = [...(d.networks || []), ...(d.studios || [])].filter((value, index, all) => all.indexOf(value) === index).slice(0, 4).join(" · ");
+    const backdrop = d.backdrop
+      ? `linear-gradient(rgba(8,11,16,.78), rgba(8,11,16,.94)), url('${mbEscape(d.backdrop)}')`
+      : `linear-gradient(rgba(8,11,16,.9), rgba(8,11,16,.96))`;
+    const actions = [];
+    if (request) actions.push(`<button type="button" class="ghost-btn danger" data-detail-act="cancel" data-request="${mbEscape(request.id)}">Remove request</button>`);
+    else actions.push(`<button type="button" class="primary-btn" data-detail-act="request">Request</button>`);
+    if (isAdmin) actions.push(`<button type="button" class="ghost-btn" data-detail-act="pick">Pick release</button>`);
+    if (isAdmin && catalog) {
+      actions.push(`<button type="button" class="ghost-btn" data-detail-act="search">Auto search</button>`);
+      actions.push(`<button type="button" class="ghost-btn" data-detail-act="unmonitor">Remove from catalog</button>`);
+    }
+    if (isAdmin && !catalog) actions.push(`<button type="button" class="ghost-btn" data-detail-act="add">Add to catalog</button>`);
+    mbBody.innerHTML = `<div class="rr-detail">
+      <button type="button" class="ghost-btn rr-detail-back" data-detail-act="back">Back</button>
+      <div class="rr-detail-hero" style="background-image:${backdrop}">
+        <div class="rr-detail-poster">${mbPoster(d.poster, d.title)}</div>
+        <div class="rr-detail-info">
+          <h2>${mbEscape(d.title || "")}</h2>
+          <p class="rr-detail-meta">${mbEscape(bits.join(" · ") + (genres ? " · " + genres : ""))}</p>
+          ${d.tagline ? `<p class="rr-detail-tagline">${mbEscape(d.tagline)}</p>` : ""}
+          <p class="rr-detail-overview">${mbEscape(d.overview || "No overview available.")}</p>
+          ${orgs ? `<p class="rr-detail-facts">${mbEscape(orgs)}</p>` : ""}
+          <div class="rr-detail-actions">
+            ${data.available ? `<span class="rr-badge ok">available</span>` : ""}
+            ${catalog ? `<span class="rr-badge">in catalog</span>` : ""}
+            ${request ? `<span class="rr-badge warn">${mbEscape(request.status)}</span>` : ""}
+            ${actions.join("")}
+          </div>
+        </div>
+      </div>
+      ${(d.seasons || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">Seasons</h3>
+        <div class="rr-season-list">${d.seasons.map((season) => `<div class="rr-season-row">
+          <span class="rr-season-num">S${season.seasonNumber}</span>
+          <span class="rr-season-meta">${season.episodeCount} episodes${season.airDate ? " · " + mbEscape(season.airDate) : ""}</span>
+          <button type="button" class="ghost-btn" data-detail-season="${season.seasonNumber}">Request season</button>
+        </div>`).join("")}</div>
+      </section>` : ""}
+      ${(d.cast || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">Cast</h3>
+        <div class="rr-cast">${d.cast.map((member) => `<div class="rr-cast-card link" data-person-id="${member.id}">
+          ${member.photo ? `<img loading="lazy" src="${mbEscape(member.photo)}" alt="">` : `<span class="rr-cast-photo"></span>`}
+          <span class="rr-cast-name">${mbEscape(member.name)}</span>
+          ${member.character ? `<span class="rr-cast-role">${mbEscape(member.character)}</span>` : ""}
+        </div>`).join("")}</div>
+      </section>` : ""}
+      ${(d.recommendations || []).length ? `<section class="rr-detail-section">
+        <h3 class="rr-section-title">More like this</h3>
+        <div class="rr-grid">${d.recommendations.map((rec) => `<div class="rr-item link" data-title-type="${mbEscape(rec.mediaType)}" data-title-id="${rec.id}">
+          ${mbPoster(rec.poster, rec.title)}
+          <div class="rr-item-body">
+            <div class="rr-item-title">${mbEscape(rec.title)}</div>
+            <div class="rr-item-sub">${mbEscape((rec.mediaType === "tv" ? "TV" : "Movie") + (rec.year ? " · " + rec.year : ""))}</div>
+          </div>
+        </div>`).join("")}</div>
+      </section>` : ""}
+    </div>`;
+    mbBody.querySelectorAll("[data-detail-act]").forEach((btn) => {
+      btn.addEventListener("click", () => mbDetailAction(btn.dataset.detailAct, btn.dataset.request || ""));
+    });
+    mbBody.querySelectorAll("[data-detail-season]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const season = parseInt(btn.dataset.detailSeason, 10);
+        try {
+          await api("api/rr/requests", { method: "POST", body: JSON.stringify({ mediaType, tmdbId: id, seasons: [season] }) });
+          mbSay(`Requested season ${season}`);
+          await mbOpenTitle(mediaType, id);
+        } catch (err) { mbSay(err.message, true); }
+      });
+    });
+    mbBody.querySelectorAll("[data-person-id]").forEach((card) => {
+      card.addEventListener("click", () => mbOpenPerson(parseInt(card.dataset.personId, 10), { mediaType, id }));
+    });
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbOpenPerson(id, fromTitle) {
+  mbLib.personReturn = fromTitle || null;
+  mbBody.innerHTML = `<p class="rr-empty">Loading…</p>`;
+  try {
+    const person = await api("api/rr/person?id=" + encodeURIComponent(id));
+    const credits = person.credits || [];
+    const facts = [person.knownFor, person.birthday, person.placeOfBirth].filter(Boolean).join(" · ");
+    const back = async () => {
+      if (mbLib.personReturn) {
+        const target = mbLib.personReturn;
+        mbLib.personReturn = null;
+        return mbOpenTitle(target.mediaType, target.id, 0);
+      }
+      mbLib.tab = mbLib.returnTab || "discover";
+      mbRenderTabs();
+      return mbLoad();
+    };
+    mbBody.innerHTML = `<div class="rr-detail">
+      <button type="button" class="ghost-btn rr-detail-back" id="rr-person-back">Back</button>
+      <div class="rr-person-head">
+        <div class="rr-person-photo">${person.photo ? `<img src="${mbEscape(person.photo)}" alt="">` : ""}</div>
+        <div class="rr-person-info">
+          <h2>${mbEscape(person.name || "")}</h2>
+          <p class="rr-detail-meta">${mbEscape(facts)}</p>
+          <p class="rr-detail-overview">${mbEscape(person.biography || "No biography available.")}</p>
+        </div>
+      </div>
+      <h3 class="rr-section-title" style="margin-top:18px">Credits</h3>
+      <div class="rr-grid">${credits.map((credit) => {
+        const badge = credit.available ? `<span class="rr-badge ok">available</span>` : credit.catalogId ? `<span class="rr-badge">in catalog</span>` : "";
+        return `<div class="rr-item link" data-title-type="${mbEscape(credit.mediaType)}" data-title-id="${credit.id}" data-title-person="${person.id}">
+          ${mbPoster(credit.poster, credit.title)}
+          <div class="rr-item-body">
+            <div class="rr-item-title">${mbEscape(credit.title)}</div>
+            <div class="rr-item-sub">${mbEscape((credit.mediaType === "tv" ? "TV" : "Movie") + (credit.year ? " · " + credit.year : ""))}</div>
+            <div class="rr-item-actions">${badge}</div>
+          </div>
+        </div>`;
+      }).join("")}</div>
+    </div>`;
+    document.getElementById("rr-person-back").addEventListener("click", back);
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbDetailAction(act, requestID) {
+  const current = mbLib.currentTitle || {};
+  const { mediaType, id } = current;
+  try {
+    if (act === "pick") {
+      await mbOpenReleases(mediaType, id, requestID || "");
+      return;
+    }
+    if (act === "back") {
+      if (mbLib.titleFromPerson) {
+        await mbOpenPerson(mbLib.titleFromPerson);
+        return;
+      }
+      mbLib.tab = mbLib.returnTab || "discover";
+      mbRenderTabs();
+      await mbLoad();
+      return;
+    }
+    if (act === "request") {
+      const seasons = await mbSeasons(mediaType);
+      if (seasons === null) return;
+      await api("api/rr/requests", { method: "POST", body: JSON.stringify({ mediaType, tmdbId: id, seasons }) });
+      mbSay("Request saved");
+      await mbOpenTitle(mediaType, id);
+      return;
+    }
+    if (act === "cancel") {
+      await api("api/rr/requests/remove", { method: "POST", body: JSON.stringify({ id: requestID }) });
+      mbSay("Request removed");
+      await mbOpenTitle(mediaType, id);
+      return;
+    }
+    if (act === "add") {
+      await api("api/rr/catalog", { method: "POST", body: JSON.stringify({ mediaType, tmdbId: id }) });
+      mbSay("Added to the catalog");
+      await mbOpenTitle(mediaType, id);
+      return;
+    }
+    if (act === "unmonitor") {
+      await api("api/rr/catalog/remove", { method: "POST", body: JSON.stringify({ id: `${mediaType}:${id}` }) });
+      mbSay("Removed from the catalog");
+      await mbOpenTitle(mediaType, id);
+      return;
+    }
+    if (act === "search") {
+      await api("api/rr/search", { method: "POST", body: JSON.stringify({ id: `${mediaType}:${id}` }) });
+      mbSay("Search started");
+    }
+  } catch (err) {
+    mbSay(err.message, true);
+  }
+}
+
+async function mbOpenReleases(mediaType, tmdbId, requestID) {
+  const itemID = `${mediaType}:${tmdbId}`;
+  try {
+    if (!mbLib.catalog.some((item) => item.id === itemID)) {
+      await api("api/rr/catalog", { method: "POST", body: JSON.stringify({ mediaType, tmdbId }) });
+    }
+  } catch (err) {
+    mbSay(err.message, true);
+    return;
+  }
+  let season = 0;
+  if (mediaType === "tv") {
+    const seasons = await mbSeasons("tv");
+    if (seasons === null) return;
+    season = (seasons && seasons[0]) || 0;
+  }
+  mbBody.innerHTML = `<p class="rr-empty">Searching releases…</p>`;
+  try {
+    const [data, meta] = await Promise.all([
+      api(`api/rr/releases?id=${encodeURIComponent(itemID)}${season ? `&season=${season}` : ""}`),
+      api(`api/rr/title?type=${encodeURIComponent(mediaType)}&id=${tmdbId}`).catch(() => null),
+    ]);
+    const releases = data.releases || [];
+    mbLib.pickerReleases = releases;
+    const poster = (meta && meta.detail && meta.detail.poster) || "";
+    const back = () => {
+      if (requestID) { mbLib.tab = "requests"; mbRenderTabs(); return mbLoad(); }
+      return mbOpenTitle(mediaType, tmdbId);
+    };
+    const cards = releases.map((rel, index) => {
+      const rejected = rel.rejected ? `<span class="rr-badge warn">${mbEscape(rel.rejected)}</span>` : "";
+      const metaText = `${rel.quality.name || "Unknown"} · ${bytes(rel.size)} · ${rel.seeders} seeders`;
+      return `<div class="rr-item pick-item">
+        ${mbPoster(poster, rel.title)}
+        <div class="rr-item-body">
+          <div class="rr-item-title">${mbEscape(rel.title)}</div>
+          <div class="rr-item-sub">${mbEscape(metaText)}</div>
+          <div class="rr-item-actions">${rejected}<button type="button" class="ghost-btn" data-pick-grab="${index}">Grab</button></div>
+        </div>
+      </div>`;
+    }).join("");
+    mbBody.innerHTML = `<button type="button" class="ghost-btn rr-detail-back" id="rr-picker-back">Back</button>${cards ? `<div class="rr-grid">${cards}</div>` : `<p class="rr-empty">No releases found.</p>`}`;
+    document.getElementById("rr-picker-back").addEventListener("click", back);
+    mbBody.querySelectorAll("[data-pick-grab]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const rel = mbLib.pickerReleases[parseInt(btn.dataset.pickGrab, 10)];
+        if (!rel) return;
+        try {
+          await api("api/rr/grab", { method: "POST", body: JSON.stringify({ id: itemID, hash: rel.hash, season, force: true }) });
+          if (requestID) await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: requestID, status: "approved", skipSearch: true }) });
+          mbSay(`Grabbed ${rel.quality.name}`);
+          await back();
+        } catch (err) { mbSay(err.message, true); }
+      });
+    });
+  } catch (err) {
+    mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+async function mbDiscoverSearch(query) {
+  const results = document.getElementById("rr-discover-results");
+  const sections = document.getElementById("rr-discover-sections");
+  if (!results || !sections) return;
+  if (!query) {
+    results.innerHTML = "";
+    sections.hidden = false;
+    return;
+  }
+  sections.hidden = true;
+  results.innerHTML = `<p class="rr-empty">Searching…</p>`;
+  const lookup = await api("api/rr/lookup?q=" + encodeURIComponent(query)).catch(() => ({ results: [] }));
+  let findrr = { items: [] };
+  if (isAdmin) findrr = await api("api/findrr?q=" + encodeURIComponent(query)).catch(() => ({ items: [] }));
+  let html = `<h3 class="rr-section-title">Titles</h3>` + mbLookupCards(lookup.results || []);
+  if (isAdmin) {
+    const items = findrr && Array.isArray(findrr.items) ? findrr.items : [];
+    html += `<h3 class="rr-section-title">Releases</h3>` + (items.length ? items.map(mbReleaseRow).join("") : `<p class="rr-empty">No releases for that search.</p>`);
+  }
+  results.innerHTML = html;
+}
+
+function mbCatalogCard(item) {
+  const badge = item.available
+    ? `<span class="rr-badge ok">available</span>`
+    : `<span class="rr-badge warn">missing</span>`;
+  const sub = item.mediaType === "tv"
+    ? `${item.year || ""}${(item.missingSeasons || []).length ? " · missing S" + item.missingSeasons.join(", S") : " · complete"}${item.missingEpisodes ? " · " + item.missingEpisodes + " eps" : ""}`
+    : `${item.year || ""}${item.fileQuality ? " · q" + item.fileQuality : ""}`;
+  const clickable = item.tmdbId > 0;
+  return `<div class="rr-item${clickable ? " link" : ""}"${clickable ? ` data-title-type="${mbEscape(item.mediaType)}" data-title-id="${item.tmdbId}"` : ""}>
+    ${mbPoster(item.poster, item.title)}
+    <div class="rr-item-body">
+      <div class="rr-item-title">${mbEscape(item.title)}</div>
+      <div class="rr-item-sub">${mbEscape(sub)}${item.monitored ? "" : " · unmonitored"}</div>
+      <div class="rr-item-actions">${badge}</div>
+    </div>
+  </div>`;
+}
+
+function mbRenderCatalogGrid() {
+  const target = document.getElementById("rr-catalog");
+  if (!target) return;
+  const filter = mbLib.catalogFilter || "all";
+  const sort = mbLib.catalogSort || "title";
+  let items = mbLib.catalog.slice();
+  if (filter === "missing") items = items.filter((item) => !item.available);
+  if (filter === "available") items = items.filter((item) => item.available);
+  if (sort === "year") items.sort((a, b) => (b.year || 0) - (a.year || 0));
+  else if (sort === "status") items.sort((a, b) => Number(a.available) - Number(b.available) || a.title.localeCompare(b.title));
+  else items.sort((a, b) => a.title.localeCompare(b.title));
+  target.innerHTML = items.length ? items.map(mbCatalogCard).join("") : `<p class="rr-empty">Nothing matches that filter.</p>`;
+}
+
+async function mbRenderLibrary() {
+  const data = await api("api/rr/catalog");
+  mbLib.catalog = data.items || [];
+  const missing = mbLib.catalog.filter((item) => !item.available).length;
+  const available = mbLib.catalog.length - missing;
+  mbSetCount(`${mbLib.catalog.length} titles`);
+  mbBody.innerHTML = `
+    <div class="rr-search">
+      <input id="rr-query" type="search" placeholder="Search TMDB for a movie or show" spellcheck="false" autocomplete="off">
+      <button type="button" id="rr-lookup-go" class="primary-btn">Search</button>
+    </div>
+    <div class="rr-toolbar">
+      <div class="rr-chips" id="rr-cat-filters">
+        <button type="button" data-cat-filter="all" class="${(mbLib.catalogFilter || "all") === "all" ? "on" : ""}">All ${mbLib.catalog.length}</button>
+        <button type="button" data-cat-filter="missing" class="${mbLib.catalogFilter === "missing" ? "on" : ""}">Missing ${missing}</button>
+        <button type="button" data-cat-filter="available" class="${mbLib.catalogFilter === "available" ? "on" : ""}">Available ${available}</button>
+      </div>
+      <select id="rr-cat-sort" class="rr-sort" aria-label="Sort catalog">
+        <option value="title"${(mbLib.catalogSort || "title") === "title" ? " selected" : ""}>Title A-Z</option>
+        <option value="year"${mbLib.catalogSort === "year" ? " selected" : ""}>Newest first</option>
+        <option value="status"${mbLib.catalogSort === "status" ? " selected" : ""}>Missing first</option>
+      </select>
+    </div>
+    <div id="rr-lookup"></div>
+    <div id="rr-catalog" class="rr-grid"></div>`;
+  mbRenderCatalogGrid();
+  const input = document.getElementById("rr-query");
+  const go = () => mbLookup(input.value);
+  document.getElementById("rr-lookup-go").addEventListener("click", go);
+  input.addEventListener("keydown", (ev) => {
+    if (ev.key === "Enter") { ev.preventDefault(); go(); }
+  });
+  document.getElementById("rr-cat-filters").addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-cat-filter]");
+    if (!btn) return;
+    mbLib.catalogFilter = btn.dataset.catFilter;
+    document.querySelectorAll("#rr-cat-filters button").forEach((b) => b.classList.toggle("on", b === btn));
+    mbRenderCatalogGrid();
+  });
+  document.getElementById("rr-cat-sort").addEventListener("change", (ev) => {
+    mbLib.catalogSort = ev.target.value;
+    mbRenderCatalogGrid();
+  });
+  input.focus();
+}
+
+function mbLookupCards(items) {
+  if (!items.length) return `<p class="rr-empty">No matches.</p>`;
+  return `<div class="rr-grid">${items
+    .map((res) => {
+      const id = `${res.mediaType}:${res.id}`;
+      let action = "";
+      if (res.catalogId) action = `<span class="rr-badge ok">in catalog</span>`;
+      else if (isAdmin) action = `<button type="button" class="primary-btn" data-rr-act="add" data-id="${mbEscape(id)}" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Add</button>`;
+      const request = res.catalogId ? "" : `<button type="button" class="ghost-btn" data-rr-act="request" data-type="${mbEscape(res.mediaType)}" data-tmdb="${res.id}">Request</button>`;
+      return `<div class="rr-item link" data-title-type="${mbEscape(res.mediaType)}" data-title-id="${res.id}">
+        ${mbPoster(res.poster, res.title)}
+        <div class="rr-item-body">
+          <div class="rr-item-title">${mbEscape(res.title)}</div>
+          <div class="rr-item-sub">${mbEscape((res.mediaType === "tv" ? "TV" : "Movie") + (res.year ? " · " + res.year : ""))}</div>
+          <div class="rr-item-actions">${action}${request}</div>
+        </div>
+      </div>`;
+    })
+    .join("")}</div>`;
+}
+
+async function mbLookup(query) {
+  const target = document.getElementById("rr-lookup");
+  if (!target) return;
+  query = String(query || "").trim();
+  if (!query) { target.innerHTML = ""; return; }
+  target.innerHTML = `<p class="rr-empty">Searching…</p>`;
+  try {
+    const data = await api("api/rr/lookup?q=" + encodeURIComponent(query));
+    mbLib.lookup = data.results || [];
+    target.innerHTML = `<p class="findrr-sub" style="margin:0 0 8px">Results</p>` + mbLookupCards(mbLib.lookup);
+  } catch (err) {
+    target.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
+  }
+}
+
+function mbRequestRows(items) {
+  if (!items.length) return `<p class="rr-empty">No requests.</p>`;
+  return items
+    .map((req) => {
+      const actions = isAdmin
+        ? `<button type="button" class="ghost-btn" data-rr-act="approve" data-id="${mbEscape(req.id)}" title="Approve and auto-pick the best release">Auto</button>
+           <button type="button" class="ghost-btn" data-rr-act="pickreq" data-id="${mbEscape(req.id)}" data-type="${mbEscape(req.mediaType)}" data-tmdb="${req.tmdbId}">Pick</button>
+           <button type="button" class="ghost-btn" data-rr-act="decline" data-id="${mbEscape(req.id)}">Decline</button>`
+        : "";
+      return `<div class="rr-row">
+        ${mbPoster(req.poster, req.title)}
+        <div class="rr-row-main">
+          <div class="rr-row-title">${mbEscape(req.title)}</div>
+          <div class="rr-row-sub">${mbEscape(req.userName + " · " + req.status + (req.seasons && req.seasons.length ? " · S" + req.seasons.join(", S") : ""))}</div>
+        </div>
+        <div class="rr-row-actions">${actions}</div>
+      </div>`;
+    })
+    .join("");
+}
+
+async function mbRenderRequests() {
+  const data = await api("api/rr/requests");
+  mbLib.requests = data.items || [];
+  mbSetCount(`${mbLib.requests.length} request${mbLib.requests.length === 1 ? "" : "s"}`);
+  mbBody.innerHTML = `<p class="findrr-sub" style="margin:0 0 10px">${mbLib.requests.length} request(s)</p>` + mbRequestRows(mbLib.requests);
+}
+
+async function mbRenderSettings() {
+  const [data, userData] = await Promise.all([
+    api("api/rr/settings"),
+    api("api/rr/users").catch(() => ({ users: [] })),
+  ]);
+  const users = userData.users || [];
+  const profiles = data.profiles || [];
+  const resolutions = [[0, "Profile default"], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "2160p"]];
+  const languages = data.languages || [];
+  const allowed = new Set(data.allowedLanguages || []);
+  mbBody.innerHTML = `<form id="rr-settings-form" class="rr-settings">
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Quality and size</h3><p>Hard caps applied to every native search and grab</p></div>
+      </div>
+      <label>Quality profile
+        <select name="profile">${profiles.map((p) => `<option value="${mbEscape(p.id)}"${p.id === data.profile ? " selected" : ""}>${mbEscape(p.name)}</option>`).join("")}</select>
+      </label>
+      <label>Maximum resolution
+        <select name="maxResolution">${resolutions.map(([value, label]) => `<option value="${value}"${value === data.maxResolution ? " selected" : ""}>${label}</option>`).join("")}</select>
+      </label>
+      <label>Movie max size (GB)<input type="number" name="movieMaxSizeGB" min="0" step="0.5" value="${data.movieMaxSizeGB || 0}"></label>
+      <label>TV max size (GB)<input type="number" name="tvMaxSizeGB" min="0" step="0.5" value="${data.tvMaxSizeGB || 0}"></label>
+      <label>Minimum seeders<input type="number" name="minSeeders" min="0" step="1" value="${data.minSeeders || 0}"></label>
+      <label class="rr-check wide"><input type="checkbox" name="blockAdult"${data.blockAdult ? " checked" : ""}> Block XXX / porn releases</label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Library folders</h3><p>Where movies and TV are placed after download</p></div>
+      </div>
+      <label class="wide">Movies root<input name="libraryMovies" value="${mbEscape(data.libraryMovies || "")}" placeholder="F:\\Videos\\Movies"></label>
+      <label class="wide">TV root<input name="libraryTV" value="${mbEscape(data.libraryTV || "")}" placeholder="F:\\Videos\\TV"></label>
+      <label>Library mode
+        <select name="libraryMode">
+          <option value="auto"${(data.libraryMode || "auto") === "auto" ? " selected" : ""}>Auto</option>
+          <option value="local"${data.libraryMode === "local" ? " selected" : ""}>Local sorting</option>
+          <option value="arr"${data.libraryMode === "arr" ? " selected" : ""}>Legacy arrs</option>
+        </select>
+      </label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Languages</h3><p>Reject release names tagged with audio you do not want; nothing selected means any language</p></div>
+      </div>
+      <div class="rr-languages wide">${languages.map((lang) => `<label class="rr-check"><input type="checkbox" name="language" value="${mbEscape(lang.code)}"${allowed.has(lang.code) ? " checked" : ""}> ${mbEscape(lang.name)}</label>`).join("")}</div>
+      <label class="rr-check wide"><input type="checkbox" name="allowMultiAudio"${data.allowMultiAudio ? " checked" : ""}> Allow multi-audio releases</label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Automation</h3><p>How the wanted list and new requests behave</p></div>
+      </div>
+      <label class="rr-check"><input type="checkbox" name="autoSearch"${data.autoSearch ? " checked" : ""}> Background search</label>
+      <label class="rr-check"><input type="checkbox" name="autoApprove"${data.autoApprove ? " checked" : ""}> Auto-approve requests</label>
+      <label>Search interval (minutes)<input type="number" name="searchIntervalMinutes" min="1" step="1" value="${data.searchIntervalMinutes || 30}"></label>
+      <label>Max grabs per pass<input type="number" name="maxGrabs" min="1" step="1" value="${data.maxGrabs || 3}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Anti-bot bypass</h3><p>FlareSolverr or Byparr for indexers behind Cloudflare</p></div>
+      </div>
+      <label class="rr-check wide"><input type="checkbox" name="solverEnabled"${data.solverEnabled ? " checked" : ""}> Enable bypass</label>
+      <label class="wide">Solver URL<input name="solverURL" value="${mbEscape(data.solverURL || "http://127.0.0.1:8191")}"></label>
+      <label>Solver timeout (seconds)<input type="number" name="solverTimeoutSeconds" min="5" max="300" step="5" value="${data.solverTimeoutSeconds || 60}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Webhooks</h3><p>POST request events to one endpoint; no events selected means all</p></div>
+      </div>
+      <label class="rr-check wide"><input type="checkbox" name="webhookEnabled"${data.webhookEnabled ? " checked" : ""}> Enable webhook</label>
+      <label class="wide">Webhook URL<input name="webhookURL" value="${mbEscape(data.webhookURL || "")}" placeholder="https://example.com/hooks/mediabridge"></label>
+      <div class="rr-languages wide">${(data.webhookEventNames || []).map((name) => `<label class="rr-check"><input type="checkbox" name="webhookEvent" value="${mbEscape(name)}"${(data.webhookEvents || []).includes(name) ? " checked" : ""}> ${mbEscape(name)}</label>`).join("")}</div>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Cache</h3><p>Local copies of remote Jellyfin thumbnails; oldest files are removed first</p></div>
+      </div>
+      <label>Thumbnail cache (MB)<input type="number" name="thumbnailMaxMB" min="0" max="102400" step="64" value="${data.thumbnailMaxMB || 0}"></label>
+    </section>
+    <section class="rr-form">
+      <div class="rr-form-head">
+        <div><h3>Users</h3><p>Per Jellyfin account request and auto-approve policy</p></div>
+      </div>
+      <div class="rr-users wide">${users.length ? users.map((user) => `<div class="rr-user-row" data-user-id="${mbEscape(user.id)}" data-user-name="${mbEscape(user.name)}">
+        <div class="rr-user-main">
+          <span class="rr-user-name">${mbEscape(user.name || user.id)}</span>
+          <span class="rr-user-sub">${user.requests || 0} request${user.requests === 1 ? "" : "s"}${user.admin ? " · administrator" : ""}</span>
+        </div>
+        <label class="rr-check"><input type="checkbox" data-user-allow${user.allowRequests ? " checked" : ""}> Requests</label>
+        <label class="rr-check"><input type="checkbox" data-user-auto${user.autoApprove ? " checked" : ""}> Auto-approve</label>
+      </div>`).join("") : `<p class="rr-hint">No Jellyfin users found. Check the Jellyfin API key.</p>`}</div>
+    </section>
+    <div class="rr-form-actions"><button type="submit" class="primary-btn">Save settings</button></div>
+  </form>`;
+  const form = document.getElementById("rr-settings-form");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    try {
+      await api("api/rr/settings", {
+        method: "POST",
+        body: JSON.stringify({
+          profile: fd.get("profile"),
+          maxResolution: parseInt(fd.get("maxResolution"), 10) || 0,
+          movieMaxSizeGB: parseFloat(fd.get("movieMaxSizeGB")) || 0,
+          tvMaxSizeGB: parseFloat(fd.get("tvMaxSizeGB")) || 0,
+          minSeeders: parseInt(fd.get("minSeeders"), 10) || 0,
+          autoSearch: fd.get("autoSearch") === "on",
+          autoApprove: fd.get("autoApprove") === "on",
+          searchIntervalMinutes: parseInt(fd.get("searchIntervalMinutes"), 10) || 30,
+          maxGrabs: parseInt(fd.get("maxGrabs"), 10) || 3,
+          allowedLanguages: [...form.querySelectorAll('input[name="language"]:checked')].map((input) => input.value),
+          allowMultiAudio: fd.get("allowMultiAudio") === "on",
+          blockAdult: fd.get("blockAdult") === "on",
+          libraryMovies: fd.get("libraryMovies"),
+          libraryTV: fd.get("libraryTV"),
+          libraryMode: fd.get("libraryMode"),
+          solverEnabled: fd.get("solverEnabled") === "on",
+          solverURL: fd.get("solverURL"),
+          solverTimeoutSeconds: parseInt(fd.get("solverTimeoutSeconds"), 10) || 60,
+          webhookEnabled: fd.get("webhookEnabled") === "on",
+          webhookURL: fd.get("webhookURL"),
+          webhookEvents: [...form.querySelectorAll('input[name="webhookEvent"]:checked')].map((input) => input.value),
+          thumbnailMaxMB: parseInt(fd.get("thumbnailMaxMB"), 10) || 0,
+        }),
+      });
+      mbSay("Settings saved");
+    } catch (err) { mbSay(err.message, true); }
+  });
+  form.querySelectorAll("[data-user-id]").forEach((row) => {
+    row.querySelectorAll("input").forEach((input) => {
+      input.addEventListener("change", async () => {
+        try {
+          await api("api/rr/users", {
+            method: "POST",
+            body: JSON.stringify({
+              id: row.dataset.userId,
+              name: row.dataset.userName,
+              allowRequests: row.querySelector("[data-user-allow]").checked,
+              autoApprove: row.querySelector("[data-user-auto]").checked,
+            }),
+          });
+          mbSay("User settings saved");
+        } catch (err) { mbSay(err.message, true); }
+      });
+    });
+  });
+}
+
+async function mbRenderIndexers() {
+  const data = await api("api/rr/indexers");
+  const list = data.indexers || [];
+  mbSetCount(`${list.filter((ix) => ix.enabled).length} active`);
+  const rows = list
+    .map((ix) => `<div class="rr-row">
+      <div class="rr-row-main">
+        <div class="rr-row-title">${mbEscape(ix.name)}<span class="rr-badge ${ix.enabled ? "ok" : ""}">${ix.enabled ? "on" : "off"}</span></div>
+        <div class="rr-row-sub">${mbEscape(ix.kind + (ix.url ? " · " + ix.url : ""))}</div>
+      </div>
+      <div class="rr-row-actions">${isAdmin ? `<button type="button" class="ghost-btn" data-rr-act="unindex" data-id="${mbEscape(ix.id)}">Remove</button>` : ""}</div>
+    </div>`)
+    .join("");
+  const form = isAdmin
+    ? `<form id="rr-index-form" class="rr-form">
+        <div class="rr-form-head">
+          <div><h3>Add indexer</h3><p>Torznab, Torrentio, or a public source</p></div>
+          <span class="rr-badge">optional</span>
+        </div>
+        <label>Name<input name="name" placeholder="My indexer" required></label>
+        <label>Type
+          <select name="kind">
+            <option value="torznab">Torznab</option>
+            <option value="torrentio">Torrentio</option>
+            <option value="yts">YTS</option>
+            <option value="apibay">The Pirate Bay</option>
+            <option value="nyaa">Nyaa</option>
+          </select>
+        </label>
+        <label class="wide">Base URL<input name="url" placeholder="https://host"></label>
+        <label>API path<input name="apiPath" placeholder="/api"></label>
+        <label>API key<input name="apiKey" placeholder="optional"></label>
+        <label class="rr-check wide"><input type="checkbox" name="enabled" checked> Enabled</label>
+        <div class="rr-form-actions"><button type="submit" class="primary-btn">Add indexer</button></div>
+      </form>`
+    : "";
+  const tools = isAdmin ? `<div class="rr-index-tools"><span class="rr-hint">Import or export the indexer list as JSON</span><div><button type="button" id="rr-index-export" class="ghost-btn">Export</button><button type="button" id="rr-index-import" class="ghost-btn">Import</button><input id="rr-index-file" type="file" accept=".json,application/json" hidden></div></div>` : "";
+  mbBody.innerHTML = form + tools + (rows || `<p class="rr-empty">No indexers configured.</p>`);
+  document.getElementById("rr-index-export")?.addEventListener("click", async () => {
+    try {
+      const data = await api("api/rr/indexers/export");
+      const blob = new Blob([JSON.stringify(data.indexers || [], null, 2)], { type: "application/json" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = "mediabridge-indexers.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    } catch (err) { mbSay(err.message, true); }
+  });
+  document.getElementById("rr-index-import")?.addEventListener("click", () => document.getElementById("rr-index-file").click());
+  document.getElementById("rr-index-file")?.addEventListener("change", async (ev) => {
+    const file = ev.target.files[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const indexers = Array.isArray(parsed) ? parsed : parsed.indexers || [];
+      const res = await api("api/rr/indexers/import", { method: "POST", body: JSON.stringify({ indexers }) });
+      mbSay(`Imported ${res.saved || 0} indexers`);
+      await mbRenderIndexers();
+    } catch (err) { mbSay(err.message, true); }
+  });
+  const elForm = document.getElementById("rr-index-form");
+  if (elForm) {
+    elForm.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const fd = new FormData(elForm);
+      try {
+        await api("api/rr/indexers", {
+          method: "POST",
+          body: JSON.stringify({
+            name: fd.get("name"), kind: fd.get("kind"), url: fd.get("url"),
+            apiPath: fd.get("apiPath"), apiKey: fd.get("apiKey"), enabled: fd.get("enabled") === "on",
+          }),
+        });
+        mbSay("Indexer saved");
+        await mbRenderIndexers();
+      } catch (err) { mbSay(err.message, true); }
+    });
+  }
+}
+
+async function mbAddCatalog(mediaType, tmdbId) {
+  const seasons = await mbSeasons(mediaType);
+  if (seasons === null) return;
+  try {
+    await api("api/rr/catalog", { method: "POST", body: JSON.stringify({ mediaType, tmdbId, seasons }) });
+    mbSay("Added to the catalog");
+    await mbRenderLibrary();
+  } catch (err) { mbSay(err.message, true); }
+}
+
+async function mbRequest(mediaType, tmdbId) {
+  const seasons = await mbSeasons(mediaType);
+  if (seasons === null) return;
+  try {
+    await api("api/rr/requests", { method: "POST", body: JSON.stringify({ mediaType, tmdbId, seasons }) });
+    mbSay("Request saved");
+    mbLib.tab = "requests";
+    mbRenderTabs();
+    await mbLoad();
+  } catch (err) { mbSay(err.message, true); }
+}
+
+if (mbBody) {
+  document.getElementById("rr-open")?.addEventListener("click", () => {
+    if (mbView && !mbView.hidden) mbClose();
+    else mbOpen();
+  });
+  document.getElementById("rr-back")?.addEventListener("click", mbClose);
+  document.getElementById("rr-tabs")?.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-rrtab]");
+    if (!btn) return;
+    mbLib.tab = btn.dataset.rrtab;
+    try { localStorage.setItem("mediabridge.tab", mbLib.tab); } catch {}
+    mbRenderTabs();
+    mbLoad();
+  });
+  mbBody.addEventListener("click", async (ev) => {
+    const card = ev.target.closest("[data-title-type]");
+    if (card && !ev.target.closest("button")) {
+      await mbOpenTitle(card.dataset.titleType, parseInt(card.dataset.titleId, 10), parseInt(card.dataset.titlePerson || "0", 10));
+      return;
+    }
+    const btn = ev.target.closest("[data-rr-act]");
+    if (!btn) return;
+    const act = btn.dataset.rrAct;
+    try {
+      if (act === "add") await mbAddCatalog(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
+      else if (act === "request") await mbRequest(btn.dataset.type, parseInt(btn.dataset.tmdb, 10));
+      else if (act === "download") {
+        if (!btn.dataset.magnet) return;
+        const fd = new FormData();
+        fd.append("url", btn.dataset.magnet);
+        fd.append("paused", "false");
+        await api("api/torrent/add", { method: "POST", body: fd });
+        mbSay("Added to Transmission");
+      } else if (act === "search") {
+        await api("api/rr/search", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        mbSay("Search started");
+      } else if (act === "remove") {
+        if (!(await askConfirm("Remove this title from the catalog? Downloaded files stay on disk."))) return;
+        await api("api/rr/catalog/remove", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        await mbRenderLibrary();
+      } else if (act === "approve" || act === "decline") {
+        const status = act === "approve" ? "approved" : "declined";
+        await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: btn.dataset.id, status }) });
+        await mbRenderRequests();
+      } else if (act === "pickreq") {
+        await mbOpenReleases(btn.dataset.type, parseInt(btn.dataset.tmdb, 10), btn.dataset.id);
+      } else if (act === "unindex") {
+        if (!(await askConfirm("Remove this indexer?"))) return;
+        await api("api/rr/indexers/remove", { method: "POST", body: JSON.stringify({ id: btn.dataset.id }) });
+        await mbRenderIndexers();
+      }
+    } catch (err) { mbSay(err.message, true); }
+  });
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape" && mbView && !mbView.hidden) mbClose();
+  });
+}

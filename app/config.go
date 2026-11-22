@@ -61,6 +61,52 @@ type Config struct {
 	// Library is used when Radarr/Sonarr are absent. Sorted movies go under
 	// Movies, and episodes under TV/Series/Season XX.
 	Library LibraryConfig `json:"library"`
+	// RR controls the native catalog, wanted list, and request queue that
+	// replace Radarr, Sonarr, and Seerr. AutoSearch stays off until it is
+	// explicitly enabled, so importing a large catalog cannot mass-grab.
+	RR RRConfig `json:"rr"`
+	// Solver points at a FlareSolverr or Byparr instance. When enabled, indexer
+	// requests that hit a Cloudflare challenge are retried through it.
+	Solver SolverConfig `json:"solver"`
+	// Webhook posts request lifecycle events to one endpoint.
+	Webhook WebhookConfig `json:"webhook"`
+	// Cache caps the on-disk thumbnail cache.
+	Cache CacheConfig `json:"cache"`
+}
+
+// CacheConfig controls the local thumbnail cache.
+type CacheConfig struct {
+	ThumbnailMaxMB int `json:"thumbnailMaxMB"`
+}
+
+// WebhookConfig is the optional outbound event hook.
+type WebhookConfig struct {
+	Enabled bool     `json:"enabled"`
+	URL     string   `json:"url"`
+	Events  []string `json:"events"`
+}
+
+// SolverConfig is the anti-bot bridge used for protected indexers.
+type SolverConfig struct {
+	Enabled        bool   `json:"enabled"`
+	URL            string `json:"url"`
+	TimeoutSeconds int    `json:"timeoutSeconds"`
+}
+
+// RRConfig tunes native library automation.
+type RRConfig struct {
+	AutoSearch            bool     `json:"autoSearch"`
+	AutoApprove           bool     `json:"autoApprove"`
+	SearchIntervalMinutes int      `json:"searchIntervalMinutes"`
+	MaxGrabs              int      `json:"maxGrabs"`
+	Profile               string   `json:"profile"`
+	MaxResolution         int      `json:"maxResolution"`
+	MovieMaxSizeGB        float64  `json:"movieMaxSizeGB"`
+	TVMaxSizeGB           float64  `json:"tvMaxSizeGB"`
+	MinSeeders            int      `json:"minSeeders"`
+	AllowedLanguages      []string `json:"allowedLanguages"`
+	AllowMultiAudio       bool     `json:"allowMultiAudio"`
+	BlockAdult            bool     `json:"blockAdult"`
 }
 
 type LibraryConfig struct {
@@ -69,7 +115,8 @@ type LibraryConfig struct {
 	// Mode picks the sorter: "auto" uses Radarr/Sonarr when configured and
 	// otherwise the paths below, "local" always uses the paths, "arr" always
 	// asks the arrs.
-	Mode string `json:"mode"`
+	Mode            string   `json:"mode"`
+	RecentSortRoots []string `json:"recentSortRoots,omitempty"`
 }
 
 // TorrentioConfig points at the Torrentio scraper. APIKey is required when
@@ -171,6 +218,9 @@ func defaultConfig() Config {
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
 		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
+		RR:                    RRConfig{AutoSearch: false, AutoApprove: false, SearchIntervalMinutes: 30, MaxGrabs: 3, Profile: "hd-1080p", BlockAdult: true},
+		Solver:                SolverConfig{URL: "http://127.0.0.1:8191", TimeoutSeconds: 60},
+		Cache:                 CacheConfig{ThumbnailMaxMB: 512},
 	}
 }
 

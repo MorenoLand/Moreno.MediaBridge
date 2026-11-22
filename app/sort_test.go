@@ -86,6 +86,27 @@ func TestSortFolderMissingIsNotOK(t *testing.T) {
 	}
 }
 
+func TestRemapSortRoot(t *testing.T) {
+	lib := LibraryConfig{Movies: filepath.Join("F:", "Videos", "Movies"), TV: filepath.Join("F:", "Videos", "TV")}
+	preview := SortPreview{Matches: []SortMatch{
+		{MediaType: "movie", DestFolder: filepath.Join(lib.Movies, "Film (2020)")},
+		{MediaType: "episode", DestFolder: filepath.Join(lib.TV, "Show", "Season 02")},
+	}}
+	root := t.TempDir()
+	if err := remapSortRoot(&preview, lib, root); err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(root, "Film (2020)"); preview.Matches[0].DestFolder != want {
+		t.Fatalf("movie dest %q, want %q", preview.Matches[0].DestFolder, want)
+	}
+	if want := filepath.Join(root, "Show", "Season 02"); preview.Matches[1].DestFolder != want {
+		t.Fatalf("episode dest %q, want %q", preview.Matches[1].DestFolder, want)
+	}
+	if err := remapSortRoot(&preview, lib, "relative/path"); err == nil {
+		t.Fatal("relative root should be rejected")
+	}
+}
+
 func TestPadNumber(t *testing.T) {
 	cases := []struct{ val, spec, want string }{
 		{"7", "00", "07"},

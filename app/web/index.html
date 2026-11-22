@@ -101,6 +101,7 @@
 <section id="dash-view" class="view wide" hidden>
   <div id="toolbar" class="toolbar" role="toolbar" aria-label="Transfer controls" hidden>
     <button type="button" id="view-toggle" title="Toggle card view"><span data-icon="grid"></span></button>
+    <button type="button" id="rr-open" class="lib-toggle" title="Library"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"></path><path d="M12 6v14"></path><path d="M8 8v12"></path><path d="M4 4v16"></path></svg></span></button>
     <span class="tb-sep"></span>
     <button type="button" data-action="resume" title="Start selected"><span data-icon="play"></span><span>Start</span></button>
     <button type="button" data-action="pause" title="Pause selected"><span data-icon="pause"></span><span>Pause</span></button>
@@ -118,8 +119,6 @@
     <button type="button" data-action="arr-refresh" id="arr-refresh" title="Ask Radarr and Sonarr to re-check their download folders and import anything they recognise" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"></path><path d="M20 4v7h-7"></path></svg></span><span>Re-scan</span></button>
     <button type="button" data-action="arr-regrab" id="arr-regrab" title="Ask Radarr and Sonarr to search again for downloads whose file is missing" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 21l-4.3-4.3"></path><circle cx="11" cy="11" r="7"></circle></svg></span><span>Re-grab</span></button>
     <button type="button" id="add-open" title="Add a download" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"></path></svg></span><span>Add</span></button>
-    <button type="button" id="remote-open" title="Sync from another Jellyfin server" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.4-1.4A4.5 4.5 0 0 1 18 18H7Z"></path><path d="M12 11v5M9.8 13.2 12 15.4l2.2-2.2"></path></svg></span><span>Remote</span></button>
-<button type="button" id="findrr-open" title="Search releases" hidden><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg></span><span>Findrr</span></button>
     <button type="button" id="copy-list" title="Copy the titles on screen to the clipboard"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg></span><span>Copy list</span><span class="copy-count" id="copy-list-count"></span></button>
     <button type="button" id="settings-open" title="Transmission settings"><span data-icon="gear"></span></button>
   </div>
@@ -189,6 +188,26 @@
       </div>
     </div>
   </div>
+
+  <section id="rr-view" class="view" hidden>
+  <aside class="rr-side">
+    <nav id="rr-tabs" class="rr-nav" role="tablist">
+      <button type="button" data-rrtab="discover" class="on">Discover</button>
+      <button type="button" data-rrtab="library">Catalog</button>
+      <button type="button" data-rrtab="requests">Requests</button>
+      <button type="button" data-rrtab="remote">Remote Jellyfin</button>
+      <button type="button" data-rrtab="limits">Settings</button>
+      <button type="button" data-rrtab="indexers">Indexers</button>
+    </nav>
+    <div class="rr-side-foot">
+      <button type="button" id="rr-back" class="ghost-btn">Back to transfers</button>
+    </div>
+  </aside>
+  <div class="rr-main">
+    <p id="rr-msg" class="findrr-msg" hidden></p>
+    <div id="rr-body" class="rr-body"></div>
+  </div>
+  </section>
 
   <footer id="statusbar" class="statusbar" aria-live="polite">
     <span class="sb-left" id="sb-left"></span>
@@ -292,6 +311,25 @@
   </div>
 </div>
 
+<div id="browse-modal" class="modal" hidden>
+  <div class="modal-card browse-card" role="dialog" aria-modal="true" aria-label="Choose folder">
+    <div class="modal-head">
+      <h2>Choose folder</h2>
+      <button type="button" id="browse-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
+    </div>
+    <div class="browse-bar">
+      <input id="browse-path" type="text" spellcheck="false" autocomplete="off" aria-label="Folder path">
+      <button type="button" id="browse-go" class="primary-btn">Go</button>
+    </div>
+    <div id="browse-roots" class="browse-roots"></div>
+    <div id="browse-dirs" class="browse-dirs"></div>
+    <div class="modal-foot">
+      <button type="button" id="browse-cancel" class="ghost-btn">Cancel</button>
+      <button type="button" id="browse-pick" class="primary-btn">Use this folder</button>
+    </div>
+  </div>
+</div>
+
 <!-- Identify: a manual TMDB match for the cases the release name gets wrong. -->
 <div id="identify-modal" class="modal" hidden>
   <div class="modal-card identify-card" role="dialog" aria-modal="true" aria-label="Identify">
@@ -382,10 +420,6 @@
 
 <div id="remote-modal" class="modal" hidden>
   <div class="modal-card remote-card" role="dialog" aria-modal="true" aria-label="Remote Jellyfin">
-    <div class="modal-head">
-      <h2>Remote Jellyfin</h2>
-      <button type="button" id="remote-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
-    </div>
     <div class="remote-accounts">
       <select id="remote-account" aria-label="Remote account"></select>
       <button type="button" id="remote-add-toggle" class="ghost-btn">Add server</button>
@@ -399,16 +433,13 @@
       <button type="submit" class="primary-btn">Connect</button>
       <button type="button" id="remote-add-cancel" class="ghost-btn">Cancel</button>
     </form>
-    <p id="remote-msg" class="remote-msg" role="status"></p>
     <div class="remote-search">
       <input id="remote-search" type="search" placeholder="Filter series, movies, seasons…" spellcheck="false" autocomplete="off" aria-label="Filter remote library">
     </div>
     <div id="remote-browse" class="remote-browse"></div>
     <div class="remote-jobs-head"><h3>Downloads</h3></div>
     <div id="remote-jobs" class="remote-jobs"></div>
-    <div class="modal-foot">
-      <button type="button" id="remote-cancel" class="ghost-btn">Close</button>
-    </div>
+    <p id="remote-msg" class="remote-msg" role="status"></p>
   </div>
 </div>
 

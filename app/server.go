@@ -1,5 +1,6 @@
-// Package app implements the mtview server: Jellyfin authentication, a
-// read-only Transmission client, and the HTTP API behind the single-page UI.
+// Package app implements the MediaBridge server: Jellyfin authentication,
+// a Transmission client, library management, and the HTTP API behind the
+// single-page UI.
 //
 // The entrypoint lives in the repository root so the program can be run with
 // `go run .`; all of the real work is here.
@@ -32,7 +33,7 @@ import (
 var webAssets embed.FS
 
 // version is a var, not a const, so scripts/build.ps1 can override it with
-// -ldflags "-X moreno.tview/app.version=...".
+// -ldflags "-X moreno.mediabridge/app.version=...".
 var version = "0.1.0"
 
 type server struct {
@@ -65,6 +66,16 @@ type server struct {
 	seedingSweepMu sync.Mutex
 	seedingSweepAt time.Time
 	allowOnce      sync.Once
+
+	catalog      *CatalogStore
+	indexers     *IndexerStore
+	requests     *RequestStore
+	downloads    *DownloadStore
+	userPolicies *UserPolicyStore
+	imageCache   *ImageCache
+	libMu        sync.Mutex
+	libSnap      *librarySnapshot
+	configFile   string
 
 	sessionMu         sync.Mutex
 	sessionCached     any
@@ -246,6 +257,7 @@ func (s *server) setRemoteRoot(root string) {
 func Run() {
 	configPath := flag.String("config", "config.json", "path to config.json")
 	showVersion := flag.Bool("version", false, "print version and exit")
+	importArrs := flag.Bool("import-arrs", false, "import the Radarr/Sonarr catalogs and exit")
 	flag.Parse()
 
 	if *showVersion {
@@ -257,18 +269,29 @@ func Run() {
 	if err != nil {
 		log.Fatalf("config: %v", err)
 	}
+	activeSolver = newSolverClient(cfg.Solver)
 
 	// Remember-me sessions persist next to the config file so they survive
 	// restarts. Short sessions stay memory-only by design.
 	sessionsFile, artworkFile, remoteFile, remoteJobsFile := "", "", "", ""
+	catalogFile, indexersFile, requestsFile, downloadsFile := "", "", "", ""
+	usersFile := ""
+	configFile := ""
 	dir := ""
 	if abs, err := filepath.Abs(*configPath); err == nil {
 		dir = filepath.Dir(abs)
+		configFile = abs
 		sessionsFile = filepath.Join(dir, "sessions.json")
 		artworkFile = filepath.Join(dir, "artwork.json")
 		remoteFile = filepath.Join(dir, "remote.json")
 		remoteJobsFile = filepath.Join(dir, "remote-jobs.json")
+		catalogFile = filepath.Join(dir, "catalog.json")
+		indexersFile = filepath.Join(dir, "indexers.json")
+		requestsFile = filepath.Join(dir, "requests.json")
+		downloadsFile = filepath.Join(dir, "downloads.json")
+		usersFile = filepath.Join(dir, "users.json")
 	}
+	imageCache := newImageCache(filepath.Join(dir, "image-cache"), cfg.Cache.ThumbnailMaxMB)
 	logPath := cfg.LogFile
 	if logPath == "" {
 		logPath = filepath.Join(dir, "mediabridge.log")
@@ -282,6 +305,26 @@ func Run() {
 	artwork.Load()
 	remote := NewRemoteStore(remoteFile)
 	remote.Load()
+	catalog, err := loadCatalogStore(catalogFile)
+	if err != nil {
+		log.Fatalf("catalog: %v", err)
+	}
+	indexers, err := loadIndexerStore(indexersFile)
+	if err != nil {
+		log.Fatalf("indexers: %v", err)
+	}
+	requests, err := loadRequestStore(requestsFile)
+	if err != nil {
+		log.Fatalf("requests: %v", err)
+	}
+	downloads, err := loadDownloadStore(downloadsFile)
+	if err != nil {
+		log.Fatalf("downloads: %v", err)
+	}
+	userPolicies, err := loadUserPolicyStore(usersFile)
+	if err != nil {
+		log.Fatalf("users: %v", err)
+	}
 
 	srv := &server{
 		cfg:          cfg,
@@ -294,9 +337,16 @@ func Run() {
 		remoteJobs:   NewRemoteManager(remoteJobsFile),
 		arrs:         newArrTracker(cfg),
 		sessions:     sessions,
+		catalog:      catalog,
+		indexers:     indexers,
+		requests:     requests,
+		downloads:    downloads,
+		userPolicies: userPolicies,
+		imageCache:   imageCache,
 		secureCookie: cfg.SecureCookie,
 		bgPool:       backgroundPoolFor(cfg.LoginBackground),
 		assetV:       assetVersion(),
+		configFile:   configFile,
 	}
 	srv.remoteJobs.Load()
 	for _, job := range srv.remoteJobs.Pending() {
@@ -307,6 +357,17 @@ func Run() {
 		}
 	}
 	srv.enforceSeedingPolicy(true)
+
+	if *importArrs {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		movies, series, err := srv.importFromArrs(ctx)
+		cancel()
+		if err != nil {
+			log.Fatalf("import arrs: %v", err)
+		}
+		infoLog.Printf("imported %d movies and %d series from Radarr/Sonarr", movies, series)
+		return
+	}
 
 	// Daemon RPC credentials from config let polling work with auth enabled
 	// before anyone has signed in.
@@ -324,6 +385,37 @@ func Run() {
 			select {
 			case <-ticker.C:
 				srv.sessions.Sweep()
+			case <-stopSweeper:
+				return
+			}
+		}
+	}()
+
+	// Native library loop: import finished grabs every minute and look for
+	// wanted releases on a rolling interval.
+	go func() {
+		downloads := time.NewTicker(time.Minute)
+		search := time.NewTicker(5 * time.Minute)
+		first := time.NewTimer(90 * time.Second)
+		defer downloads.Stop()
+		defer search.Stop()
+		defer first.Stop()
+		runSearch := func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			srv.rrAutoSearch(ctx)
+			cancel()
+		}
+		for {
+			select {
+			case <-downloads.C:
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				srv.processNativeDownloads(ctx)
+				srv.refreshRequestAvailability(ctx)
+				cancel()
+			case <-first.C:
+				runSearch()
+			case <-search.C:
+				runSearch()
 			case <-stopSweeper:
 				return
 			}
@@ -370,7 +462,33 @@ func Run() {
 	mux.HandleFunc("/api/torrent/sort/apply", srv.handleTorrentSortApply)
 	mux.HandleFunc("/api/session-settings", srv.handleSessionSettings)
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
+	mux.HandleFunc("/api/fs/list", srv.handleFSList)
+	mux.HandleFunc("/api/fs/recent", srv.handleFSRecent)
 	mux.HandleFunc("/api/health", srv.handleHealth)
+	mux.HandleFunc("/api/rr/lookup", srv.handleRRLookup)
+	mux.HandleFunc("/api/rr/discover", srv.handleRRDiscover)
+	mux.HandleFunc("/api/rr/catalog", srv.handleRRCatalog)
+	mux.HandleFunc("/api/rr/catalog/monitor", srv.handleRRMonitor)
+	mux.HandleFunc("/api/rr/catalog/remove", srv.handleRRRemove)
+	mux.HandleFunc("/api/rr/wanted", srv.handleRRWanted)
+	mux.HandleFunc("/api/rr/releases", srv.handleRRReleases)
+	mux.HandleFunc("/api/rr/grab", srv.handleRRGrab)
+	mux.HandleFunc("/api/rr/search", srv.handleRRSearch)
+	mux.HandleFunc("/api/rr/requests", srv.handleRRRequests)
+	mux.HandleFunc("/api/rr/title", srv.handleRRTitle)
+	mux.HandleFunc("/api/rr/person", srv.handleRRPerson)
+	mux.HandleFunc("/api/rr/requests/remove", srv.handleRRRequestRemove)
+	mux.HandleFunc("/api/rr/requests/status", srv.handleRRRequestStatus)
+	mux.HandleFunc("/api/rr/downloads", srv.handleRRDownloads)
+	mux.HandleFunc("/api/rr/indexers", srv.handleRRIndexers)
+	mux.HandleFunc("/api/rr/indexers/export", srv.handleRRIndexerExport)
+	mux.HandleFunc("/api/rr/indexers/import", srv.handleRRIndexerImport)
+	mux.HandleFunc("/api/rr/indexers/remove", srv.handleRRIndexerRemove)
+	mux.HandleFunc("/api/rr/profiles", srv.handleRRProfiles)
+	mux.HandleFunc("/api/rr/limits", srv.handleRRLimits)
+	mux.HandleFunc("/api/rr/settings", srv.handleRRLimits)
+	mux.HandleFunc("/api/rr/users", srv.handleRRUsers)
+	mux.HandleFunc("/api/rr/import-arrs", srv.handleRRImportArrs)
 	if srv.cfg.Torrentio.Enabled {
 		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)
 		mux.HandleFunc("/api/findrr", srv.handleFindrr)
@@ -859,6 +977,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 		"session":           session,
 		"remoteBatches":     remoteBatches,
 		"findrr":            s.cfg.Torrentio.Enabled,
+		"localSort":         s.useLocalSort(),
 		"transmissionDown":  txErr != nil,
 		"transmissionError": "",
 	}
@@ -1287,8 +1406,9 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		ID  int64  `json:"id"`
-		Arr string `json:"arr"`
+		ID       int64  `json:"id"`
+		Arr      string `json:"arr"`
+		DestRoot string `json:"destRoot"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "malformed request"})
@@ -1316,6 +1436,12 @@ func (s *server) handleTorrentSort(w http.ResponseWriter, r *http.Request) {
 		log.Printf("sort preview %d: %v", req.ID, err)
 		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
 		return
+	}
+	if req.DestRoot != "" && s.useLocalSort() {
+		if err := remapSortRoot(&preview, s.cfg.Library, req.DestRoot); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
 	}
 	writeJSON(w, http.StatusOK, preview)
 }
@@ -1367,6 +1493,9 @@ func (s *server) handleTorrentSortApply(w http.ResponseWriter, r *http.Request) 
 
 	var res SortResult
 	res, err = s.sortApply(ctx, details, req)
+	if err == nil && req.DestRoot != "" {
+		s.rememberSortRoot(req.DestRoot)
+	}
 	status := http.StatusOK
 	if err != nil {
 		status = http.StatusBadRequest

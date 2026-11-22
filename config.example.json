@@ -42,6 +42,35 @@
     "library":  {
                     "movies":  "",
                     "tv":  "",
-                    "mode":  "auto"
-                }
+                    "mode":  "auto",
+                    "recentSortRoots":  []
+                },
+    "rr":  {
+               "autoSearch":  false,
+               "autoApprove":  false,
+               "searchIntervalMinutes":  30,
+               "maxGrabs":  3,
+               "profile":  "hd-1080p",
+               "maxResolution":  0,
+               "movieMaxSizeGB":  0,
+               "tvMaxSizeGB":  0,
+               "minSeeders":  1,
+               "allowedLanguages":  ["en"],
+               "allowMultiAudio":  false,
+               "blockAdult":  true
+           },
+    "solver":  {
+                   "enabled":  false,
+                   "url":  "http://127.0.0.1:8191",
+                   "timeoutSeconds":  60
+               },
+    "webhook":  {
+                    "enabled":  false,
+                    "url":  "",
+                    "events":  []
+                },
+    "cache":  {
+                  "thumbnailMaxMB":  512
+              }
 }
+

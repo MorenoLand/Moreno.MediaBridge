@@ -14,9 +14,20 @@
 /remote.json.tmp
 /remote-jobs.json
 /remote-jobs.json.tmp
+/downloads.json
+/downloads.json.tmp
+/catalog.json
+/catalog.json.tmp
+/requests.json
+/requests.json.tmp
+/indexers.json
+/indexers.json.tmp
+/users.json
+/users.json.tmp
+/image-cache/
 
 # Build output
-/mtview.exe
+/mediabridge.exe
 /dist/
 *.exe
 *.exe~

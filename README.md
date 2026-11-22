@@ -1,5 +1,6 @@
-A Transmission dashboard with Jellyfin sign-in and remote Jellyfin sync. Sign
-in with your **Jellyfin** account, manage what is downloading, and pull movies
+# Jellyfin-authenticated downloads, library automation, and requests dashboard for Transmission
+
+Sign in with your **Jellyfin** account, manage what is downloading, and pull movies
 or whole seasons from remote Jellyfin servers into staging for Radarr/Sonarr —
 or sort them straight into your library with no arrs at all.
 
@@ -103,6 +104,26 @@ Everything lives in `config.json` next to the binary. Copy
 | `library.movies` | *(none)* | Root folder for sorted movies when no Radarr is configured. |
 | `library.tv` | *(none)* | Root folder for sorted series/seasons when no Sonarr is configured. |
 | `library.mode` | `auto` | `auto`: arrs when configured, else local paths. `local`: always sort locally. `arr`: always ask the arrs. |
+| `library.recentSortRoots` | `[]` | Server-side list of recent sort destinations; written automatically and shared across devices. |
+| `rr.autoSearch` | `false` | Background search for native catalog titles. Imported Radarr/Sonarr catalog entries stay passive; requests and explicit Search clicks still work. |
+| `rr.autoApprove` | `false` | When `false`, only administrator requests are approved automatically. |
+| `rr.searchIntervalMinutes` | `30` | Minimum gap between searches for the same title. |
+| `rr.maxGrabs` | `3` | Cap on automatic grabs per search pass. |
+| `rr.profile` | `hd-1080p` | Default quality profile (`any`, `sd`, `hd-720p`, `hd-1080p`, `ultra-hd`). |
+| `rr.maxResolution` | `0` | Hard resolution ceiling: `0`, `480`, `576`, `720`, `1080`, or `2160`. |
+| `rr.movieMaxSizeGB` | `0` | Reject movie releases larger than this. `0` disables the cap. |
+| `rr.tvMaxSizeGB` | `0` | Reject TV releases larger than this. `0` disables the cap. |
+| `rr.minSeeders` | `1` | Reject releases with fewer seeders. |
+| `rr.blockAdult` | `true` | Reject adult/XXX categories, studios, and title tags. |
+| `rr.allowedLanguages` | `["en"]` | Allowed audio tags. Empty means any. Detects common tags and Cyrillic titles. |
+| `rr.allowMultiAudio` | `false` | Allow releases tagged `MULTI`/`DUAL`. |
+| `solver.enabled` | `false` | Retry challenged indexer requests through a FlareSolverr or Byparr instance. |
+| `solver.url` | `http://127.0.0.1:8191` | Solver `/v1` endpoint. |
+| `solver.timeoutSeconds` | `60` | Maximum time for one bypass attempt. |
+| `webhook.enabled` | `false` | POST request lifecycle events to one endpoint. |
+| `webhook.url` | *(none)* | Webhook receiver URL. |
+| `webhook.events` | `[]` | `pending`, `approved`, `available`, `declined`, `failed`; empty means all. |
+| `cache.thumbnailMaxMB` | `512` | On-disk cap for cached remote Jellyfin thumbnails. `0` disables. |
 
 Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 `MEDIABRIDGE_JELLYFIN_URL`, `MEDIABRIDGE_JELLYFIN_DEVICE_ID`,
@@ -133,6 +154,32 @@ Environment variables override the file: `MEDIABRIDGE_LISTEN`,
 
 With arrs configured, sorting hands the folder to the arr as before, and the
 arr decides names and destinations.
+
+## Native library
+
+The **Library** button opens the built-in replacement for Radarr, Sonarr, and
+Seerr:
+
+- **Library** searches TMDB, adds a movie or series to `catalog.json`, and shows
+  what Jellyfin already has.
+- **Wanted** lists monitored titles missing from Jellyfin and starts a search.
+- **Requests** lets any signed-in Jellyfin user ask for a title; administrators
+  approve or decline.
+- **Downloads** shows native grabs and their import state.
+- **Indexers** manages Torrentio, YTS, The Pirate Bay, Nyaa, and any Torznab
+  endpoint.
+
+A one-time import copies the existing Radarr/Sonarr catalogs without touching
+either app:
+
+```
+mediabridge.exe -config config.json -import-arrs
+```
+
+Native grabs are added to Transmission, tracked by hash, and imported through
+the same local sorter described above. `rr.autoSearch` controls the wanted-list
+loop; `rr.autoApprove` controls whether non-administrator requests skip
+approval. A missing Jellyfin API key only disables availability checks.
 
 ## Findrr
 
@@ -187,9 +234,19 @@ it behind a reverse proxy that only allows your own network through.
 | `GET/POST` | `/api/torrent/sort` / `/apply` | admin | Preview and apply library sorting. |
 | `GET/POST` | `/api/artwork` / `/search` / `/select` | yes/admin | TMDB artwork and manual Identify. |
 | `GET/POST` | `/api/remote/*` | admin | Remote Jellyfin accounts, browsing, downloads, and sorting. |
-| `GET` | `/api/findrr` | admin | Torrentio search: `{q}`. Returns posters, sizes, seeders, magnets. |
-| `GET` | `/torrentio/api` | API key | Torznab endpoint for Prowlarr (`torrentio.apiKey`). |
+| `GET` | `/api/findrr` | admin | Torrentio search: `{q}`. Returns posters, sizes, seeders, magnets. || `GET` | `/torrentio/api` | API key | Torznab endpoint for Prowlarr (`torrentio.apiKey`). |
 | `GET/POST` | `/api/session-settings` | yes/admin | Read or edit the Transmission daemon settings. |
+| `GET` | `/api/rr/lookup` | yes | TMDB search for the native catalog: `{q, type?}`. |
+| `GET/POST` | `/api/rr/catalog` | yes/admin | List the catalog with availability, or add a title. |
+| `POST` | `/api/rr/catalog/monitor` / `/remove` | admin | Change monitoring or drop a title. |
+| `GET` | `/api/rr/wanted` | yes | Monitored titles still missing from Jellyfin. |
+| `GET` | `/api/rr/releases` | yes | Aggregated releases for a catalog title or free query. |
+| `POST` | `/api/rr/grab` / `/search` | admin | Grab a listed release, or start a search pass. |
+| `GET/POST` | `/api/rr/requests` | yes | Request queue; administrators see every request. |
+| `POST` | `/api/rr/requests/status` | yes/admin | Approve, decline, or reset a request. |
+| `GET` | `/api/rr/downloads` | yes | Native grabs and their import state. |
+| `GET/POST` | `/api/rr/indexers` | yes/admin | Native search sources. |
+| `POST` | `/api/rr/import-arrs` | admin | One-time import of the Radarr/Sonarr catalogs. |
 
 ## Privacy
 
