@@ -30,6 +30,30 @@ func TestParseReleaseName(t *testing.T) {
 	}
 }
 
+func TestEvaluateReleaseHonorsLimits(t *testing.T) {
+	item := CatalogItem{ID: "movie:1", MediaType: "movie", TMDBID: 1, Title: "Film", Year: 2020}
+	profile := profileFor("hd-720p")
+	lib := &librarySnapshot{movies: map[int64]bool{}, series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}}
+	base := Release{
+		Title: "Film.2020.1080p.WEB-DL.x264-GRP", Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		Size: 2 << 30, Seeders: 10, Quality: qualityFor(3), Parsed: parseReleaseName("Film.2020.1080p.WEB-DL.x264-GRP"),
+	}
+	if got := evaluateRelease(base, item, profile, lib, rrLimits{MaxResolution: 720, MinSeeders: 1}); got.Rejected == "" {
+		t.Fatal("1080p should be rejected by a 720p cap")
+	}
+	hd := base
+	hd.Quality = qualityFor(5)
+	hd.Parsed = parseReleaseName("Film.2020.720p.WEB-DL.x264-GRP")
+	if got := evaluateRelease(hd, item, profile, lib, rrLimits{MaxResolution: 720, MinSeeders: 1}); got.Rejected != "" {
+		t.Fatalf("720p should pass: %s", got.Rejected)
+	}
+	big := hd
+	big.Size = 6 << 30
+	if got := evaluateRelease(big, item, profile, lib, rrLimits{MovieMaxBytes: 5 << 30, MinSeeders: 1}); got.Rejected == "" {
+		t.Fatal("6 GB movie should be rejected by a 5 GB cap")
+	}
+}
+
 func TestProfileAllows(t *testing.T) {
 	hd := profileFor("hd-1080p")
 	if !hd.allows(7) || hd.allows(31) {
@@ -46,17 +70,17 @@ func TestEvaluateReleaseRejectsWrongYearAndQuality(t *testing.T) {
 	profile := profileFor("hd-1080p")
 	lib := &librarySnapshot{movies: map[int64]bool{}, series: map[int64]map[int]int{}, byTVDB: map[int64]map[int]int{}}
 	good := Release{Title: "Film.2020.1080p.WEB-DL.x264-GRP", Hash: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Size: 4 << 30, Seeders: 10, Quality: qualityFor(3), Parsed: parseReleaseName("Film.2020.1080p.WEB-DL.x264-GRP")}
-	if got := evaluateRelease(good, item, profile, lib); got.Rejected != "" {
+	if got := evaluateRelease(good, item, profile, lib, rrLimits{MinSeeders: 1}); got.Rejected != "" {
 		t.Fatalf("good release rejected: %s", got.Rejected)
 	}
 	wrongYear := good
 	wrongYear.Parsed.Year = 2010
-	if got := evaluateRelease(wrongYear, item, profile, lib); got.Rejected != "wrong year" {
+	if got := evaluateRelease(wrongYear, item, profile, lib, rrLimits{MinSeeders: 1}); got.Rejected != "wrong year" {
 		t.Fatalf("wrong year not rejected: %q", got.Rejected)
 	}
 	wrongQuality := good
 	wrongQuality.Quality = qualityFor(31)
-	if got := evaluateRelease(wrongQuality, item, profile, lib); got.Rejected == "" {
+	if got := evaluateRelease(wrongQuality, item, profile, lib, rrLimits{MinSeeders: 1}); got.Rejected == "" {
 		t.Fatal("2160p should be rejected by hd-1080p")
 	}
 }

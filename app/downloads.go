@@ -316,7 +316,7 @@ func (s *server) findForItem(ctx context.Context, item CatalogItem, season, epis
 	releases, _ := s.searchReleases(ctx, q, 100)
 	profile := profileFor(item.ProfileID)
 	for i := range releases {
-		releases[i] = evaluateRelease(releases[i], item, profile, lib)
+		releases[i] = evaluateRelease(releases[i], item, profile, lib, s.rrLimits())
 	}
 	return pickRelease(releases, item.MediaType == "tv" && episode == 0)
 }

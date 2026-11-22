@@ -67,12 +67,13 @@ type server struct {
 	seedingSweepAt time.Time
 	allowOnce      sync.Once
 
-	catalog   *CatalogStore
-	indexers  *IndexerStore
-	requests  *RequestStore
-	downloads *DownloadStore
-	libMu     sync.Mutex
-	libSnap   *librarySnapshot
+	catalog    *CatalogStore
+	indexers   *IndexerStore
+	requests   *RequestStore
+	downloads  *DownloadStore
+	libMu      sync.Mutex
+	libSnap    *librarySnapshot
+	configFile string
 
 	sessionMu         sync.Mutex
 	sessionCached     any
@@ -272,9 +273,11 @@ func Run() {
 	// restarts. Short sessions stay memory-only by design.
 	sessionsFile, artworkFile, remoteFile, remoteJobsFile := "", "", "", ""
 	catalogFile, indexersFile, requestsFile, downloadsFile := "", "", "", ""
+	configFile := ""
 	dir := ""
 	if abs, err := filepath.Abs(*configPath); err == nil {
 		dir = filepath.Dir(abs)
+		configFile = abs
 		sessionsFile = filepath.Join(dir, "sessions.json")
 		artworkFile = filepath.Join(dir, "artwork.json")
 		remoteFile = filepath.Join(dir, "remote.json")
@@ -332,6 +335,7 @@ func Run() {
 		secureCookie: cfg.SecureCookie,
 		bgPool:       backgroundPoolFor(cfg.LoginBackground),
 		assetV:       assetVersion(),
+		configFile:   configFile,
 	}
 	srv.remoteJobs.Load()
 	for _, job := range srv.remoteJobs.Pending() {
@@ -465,6 +469,7 @@ func Run() {
 	mux.HandleFunc("/api/rr/indexers", srv.handleRRIndexers)
 	mux.HandleFunc("/api/rr/indexers/remove", srv.handleRRIndexerRemove)
 	mux.HandleFunc("/api/rr/profiles", srv.handleRRProfiles)
+	mux.HandleFunc("/api/rr/limits", srv.handleRRLimits)
 	mux.HandleFunc("/api/rr/import-arrs", srv.handleRRImportArrs)
 	if srv.cfg.Torrentio.Enabled {
 		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)

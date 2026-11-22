@@ -394,7 +394,7 @@ func (s *server) handleRRReleases(w http.ResponseWriter, r *http.Request) {
 	if haveItem {
 		profile = profileFor(item.ProfileID)
 		for i := range releases {
-			releases[i] = evaluateRelease(releases[i], item, profile, lib)
+			releases[i] = evaluateRelease(releases[i], item, profile, lib, s.rrLimits())
 		}
 	} else {
 		for i := range releases {
@@ -445,7 +445,7 @@ func (s *server) handleRRGrab(w http.ResponseWriter, r *http.Request) {
 		if !strings.EqualFold(rel.Hash, body.Hash) {
 			continue
 		}
-		chosen = evaluateRelease(rel, item, profile, lib)
+		chosen = evaluateRelease(rel, item, profile, lib, s.rrLimits())
 		found = true
 		break
 	}
@@ -735,6 +735,70 @@ func (s *server) handleRRIndexerRemove(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
+func (s *server) handleRRLimits(w http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodGet {
+		if _, ok := s.requireSession(w, r); !ok {
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"profile": s.cfg.RR.Profile, "maxResolution": s.cfg.RR.MaxResolution,
+			"movieMaxSizeGB": s.cfg.RR.MovieMaxSizeGB, "tvMaxSizeGB": s.cfg.RR.TVMaxSizeGB,
+			"minSeeders": s.cfg.RR.MinSeeders, "profiles": qualityProfiles,
+		})
+		return
+	}
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodGet, http.MethodPost)
+		return
+	}
+	if _, ok := s.requireAdmin(w, r); !ok {
+		return
+	}
+	var body struct {
+		Profile        string  `json:"profile"`
+		MaxResolution  int     `json:"maxResolution"`
+		MovieMaxSizeGB float64 `json:"movieMaxSizeGB"`
+		TVMaxSizeGB    float64 `json:"tvMaxSizeGB"`
+		MinSeeders     int     `json:"minSeeders"`
+	}
+	if !decodeJSON(w, r, 16<<10, &body) {
+		return
+	}
+	validProfile := false
+	for _, profile := range qualityProfiles {
+		if profile.ID == body.Profile {
+			validProfile = true
+			break
+		}
+	}
+	if !validProfile {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown quality profile"})
+		return
+	}
+	switch body.MaxResolution {
+	case 0, 480, 576, 720, 1080, 2160:
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "maxResolution must be 0, 480, 576, 720, 1080, or 2160"})
+		return
+	}
+	if body.MovieMaxSizeGB < 0 || body.TVMaxSizeGB < 0 || body.MinSeeders < 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "limits cannot be negative"})
+		return
+	}
+	s.cfg.RR.Profile = body.Profile
+	s.cfg.RR.MaxResolution = body.MaxResolution
+	s.cfg.RR.MovieMaxSizeGB = body.MovieMaxSizeGB
+	s.cfg.RR.TVMaxSizeGB = body.TVMaxSizeGB
+	s.cfg.RR.MinSeeders = body.MinSeeders
+	if s.configFile != "" {
+		if err := saveJSON(s.configFile, s.cfg); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": "saved"})
 }
 
 func (s *server) handleRRProfiles(w http.ResponseWriter, r *http.Request) {

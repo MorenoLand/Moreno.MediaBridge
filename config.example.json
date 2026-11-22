@@ -49,7 +49,11 @@
                "autoApprove":  false,
                "searchIntervalMinutes":  30,
                "maxGrabs":  3,
-               "profile":  "hd-1080p"
+               "profile":  "hd-1080p",
+               "maxResolution":  0,
+               "movieMaxSizeGB":  0,
+               "tvMaxSizeGB":  0,
+               "minSeeders":  1
            },
     "solver":  {
                    "enabled":  false,

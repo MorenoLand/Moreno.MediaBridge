@@ -7204,6 +7204,7 @@ const mbTitles = {
   requests: ["Requests", "Asks from Jellyfin users, waiting on a decision or a download"],
   downloads: ["Downloads", "Grabs started by MediaBridge and their import state"],
   remote: ["Remote Jellyfin", "Pull movies and seasons from another Jellyfin server"],
+  limits: ["Limits", "Cap quality and file size for every native search"],
   indexers: ["Indexers", "Sources used for every release search"],
 };
 
@@ -7264,6 +7265,8 @@ function mbRenderTabs() {
   if (subNode) subNode.textContent = sub;
   const remoteTab = document.querySelector('#rr-tabs [data-rrtab="remote"]');
   if (remoteTab) remoteTab.hidden = !isAdmin;
+  const limitsTab = document.querySelector('#rr-tabs [data-rrtab="limits"]');
+  if (limitsTab) limitsTab.hidden = !isAdmin;
   mbSetCount("");
 }
 
@@ -7292,6 +7295,7 @@ async function mbLoad() {
     else if (mbLib.tab === "library") await mbRenderLibrary();
     else if (mbLib.tab === "requests") await mbRenderRequests();
     else if (mbLib.tab === "downloads") await mbRenderDownloads();
+    else if (mbLib.tab === "limits") await mbRenderLimits();
     else await mbRenderIndexers();
   } catch (err) {
     mbBody.innerHTML = `<p class="rr-empty">${mbEscape(err.message)}</p>`;
@@ -7646,6 +7650,46 @@ async function mbRenderDownloads() {
       </div>
     </div>`)
     .join("");
+}
+
+async function mbRenderLimits() {
+  const data = await api("api/rr/limits");
+  const profiles = data.profiles || [];
+  const resolutions = [[0, "Profile default"], [480, "480p"], [720, "720p"], [1080, "1080p"], [2160, "2160p"]];
+  mbBody.innerHTML = `<form id="rr-limits-form" class="rr-form">
+    <div class="rr-form-head">
+      <div><h3>Download limits</h3><p>Hard caps applied to every native search and grab</p></div>
+      <span class="rr-badge">global</span>
+    </div>
+    <label>Quality profile
+      <select name="profile">${profiles.map((p) => `<option value="${mbEscape(p.id)}"${p.id === data.profile ? " selected" : ""}>${mbEscape(p.name)}</option>`).join("")}</select>
+    </label>
+    <label>Maximum resolution
+      <select name="maxResolution">${resolutions.map(([value, label]) => `<option value="${value}"${value === data.maxResolution ? " selected" : ""}>${label}</option>`).join("")}</select>
+    </label>
+    <label>Movie max size (GB)<input type="number" name="movieMaxSizeGB" min="0" step="0.5" value="${data.movieMaxSizeGB || 0}"></label>
+    <label>TV max size (GB)<input type="number" name="tvMaxSizeGB" min="0" step="0.5" value="${data.tvMaxSizeGB || 0}"></label>
+    <label>Minimum seeders<input type="number" name="minSeeders" min="0" step="1" value="${data.minSeeders || 0}"></label>
+    <div class="rr-form-actions"><button type="submit" class="primary-btn">Save limits</button></div>
+  </form>`;
+  const form = document.getElementById("rr-limits-form");
+  form.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const fd = new FormData(form);
+    try {
+      await api("api/rr/limits", {
+        method: "POST",
+        body: JSON.stringify({
+          profile: fd.get("profile"),
+          maxResolution: parseInt(fd.get("maxResolution"), 10) || 0,
+          movieMaxSizeGB: parseFloat(fd.get("movieMaxSizeGB")) || 0,
+          tvMaxSizeGB: parseFloat(fd.get("tvMaxSizeGB")) || 0,
+          minSeeders: parseInt(fd.get("minSeeders"), 10) || 0,
+        }),
+      });
+      mbSay("Limits saved");
+    } catch (err) { mbSay(err.message, true); }
+  });
 }
 
 async function mbRenderIndexers() {

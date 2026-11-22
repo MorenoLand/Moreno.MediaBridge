@@ -109,6 +109,10 @@ Everything lives in `config.json` next to the binary. Copy
 | `rr.searchIntervalMinutes` | `30` | Minimum gap between searches for the same title. |
 | `rr.maxGrabs` | `3` | Cap on automatic grabs per search pass. |
 | `rr.profile` | `hd-1080p` | Default quality profile (`any`, `sd`, `hd-720p`, `hd-1080p`, `ultra-hd`). |
+| `rr.maxResolution` | `0` | Hard resolution ceiling: `0`, `480`, `576`, `720`, `1080`, or `2160`. |
+| `rr.movieMaxSizeGB` | `0` | Reject movie releases larger than this. `0` disables the cap. |
+| `rr.tvMaxSizeGB` | `0` | Reject TV releases larger than this. `0` disables the cap. |
+| `rr.minSeeders` | `1` | Reject releases with fewer seeders. |
 | `solver.enabled` | `false` | Retry challenged indexer requests through a FlareSolverr or Byparr instance. |
 | `solver.url` | `http://127.0.0.1:8191` | Solver `/v1` endpoint. |
 | `solver.timeoutSeconds` | `60` | Maximum time for one bypass attempt. |

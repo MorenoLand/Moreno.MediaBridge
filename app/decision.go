@@ -5,8 +5,33 @@ import (
 	"strings"
 )
 
+// rrLimits is the hard cap applied on top of the quality profile.
+type rrLimits struct {
+	MaxResolution int
+	MovieMaxBytes int64
+	TVMaxBytes    int64
+	MinSeeders    int
+}
+
+func (s *server) rrLimits() rrLimits {
+	limits := rrLimits{
+		MaxResolution: s.cfg.RR.MaxResolution,
+		MinSeeders:    s.cfg.RR.MinSeeders,
+	}
+	if limits.MinSeeders <= 0 {
+		limits.MinSeeders = 1
+	}
+	if s.cfg.RR.MovieMaxSizeGB > 0 {
+		limits.MovieMaxBytes = int64(s.cfg.RR.MovieMaxSizeGB * (1 << 30))
+	}
+	if s.cfg.RR.TVMaxSizeGB > 0 {
+		limits.TVMaxBytes = int64(s.cfg.RR.TVMaxSizeGB * (1 << 30))
+	}
+	return limits
+}
+
 // evaluateRelease marks a release rejected or leaves it clean when acceptable.
-func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib *librarySnapshot) Release {
+func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib *librarySnapshot, limits rrLimits) Release {
 	rel.Rejected = ""
 	reject := func(reason string) Release {
 		rel.Rejected = reason
@@ -21,14 +46,24 @@ func evaluateRelease(rel Release, item CatalogItem, profile QualityProfile, lib 
 	if !profile.allows(rel.Quality.ID) {
 		return reject(fmt.Sprintf("%s is not allowed by the %s profile", rel.Quality.Name, profile.Name))
 	}
+	if limits.MaxResolution > 0 && rel.Quality.Resolution > limits.MaxResolution {
+		return reject(fmt.Sprintf("%dp is above the %dp cap", rel.Quality.Resolution, limits.MaxResolution))
+	}
 	if rel.Size > 0 && rel.Size < 50<<20 {
 		return reject("smaller than 50 MB")
 	}
 	if rel.Size > 60<<30 {
 		return reject("larger than 60 GB")
 	}
-	if rel.Seeders < 1 {
-		return reject("no seeders")
+	maxBytes := limits.TVMaxBytes
+	if item.MediaType == "movie" {
+		maxBytes = limits.MovieMaxBytes
+	}
+	if maxBytes > 0 && rel.Size > maxBytes {
+		return reject(fmt.Sprintf("larger than the %.1f GB cap", float64(maxBytes)/(1<<30)))
+	}
+	if rel.Seeders < limits.MinSeeders {
+		return reject(fmt.Sprintf("fewer than %d seeders", limits.MinSeeders))
 	}
 	parsed := rel.Parsed
 	if parsed.Year > 0 && item.Year > 0 && parsed.Year != item.Year && parsed.Year != item.Year+1 && parsed.Year != item.Year-1 {

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -136,6 +137,25 @@ func TestRRRequestAvailabilityAndPermissions(t *testing.T) {
 	srv.handleRRRequestStatus(rec, httpReq)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("non-admin approve: %d", rec.Code)
+	}
+}
+
+func TestRRLimitsSave(t *testing.T) {
+	srv, cookies := testHandlerServer(t, true)
+	srv.configFile = t.TempDir() + "/config.json"
+	body := `{"profile":"hd-720p","maxResolution":720,"movieMaxSizeGB":5,"tvMaxSizeGB":0,"minSeeders":2}`
+	req := httptest.NewRequest(http.MethodPost, "/api/rr/limits", strings.NewReader(body))
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleRRLimits(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("save limits: %d %s", rec.Code, rec.Body.String())
+	}
+	if srv.cfg.RR.Profile != "hd-720p" || srv.cfg.RR.MaxResolution != 720 || srv.cfg.RR.MovieMaxSizeGB != 5 || srv.cfg.RR.MinSeeders != 2 {
+		t.Fatalf("limits not applied: %+v", srv.cfg.RR)
+	}
+	if _, err := os.Stat(srv.configFile); err != nil {
+		t.Fatalf("config not saved: %v", err)
 	}
 }
 
