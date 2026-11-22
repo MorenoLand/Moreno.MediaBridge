@@ -135,14 +135,24 @@ func (st *CatalogStore) Count() int {
 
 // tmdbDetails is the subset of a movie/series document the catalog needs.
 type tmdbDetails struct {
-	ID           int64  `json:"id"`
-	Title        string `json:"title"`
-	Name         string `json:"name"`
-	Overview     string `json:"overview"`
-	PosterPath   string `json:"poster_path"`
-	ReleaseDate  string `json:"release_date"`
-	FirstAirDate string `json:"first_air_date"`
-	ExternalIDs  struct {
+	ID             int64   `json:"id"`
+	Title          string  `json:"title"`
+	Name           string  `json:"name"`
+	Overview       string  `json:"overview"`
+	PosterPath     string  `json:"poster_path"`
+	BackdropPath   string  `json:"backdrop_path"`
+	ReleaseDate    string  `json:"release_date"`
+	FirstAirDate   string  `json:"first_air_date"`
+	Tagline        string  `json:"tagline"`
+	Status         string  `json:"status"`
+	VoteAverage    float64 `json:"vote_average"`
+	VoteCount      int     `json:"vote_count"`
+	Runtime        int     `json:"runtime"`
+	EpisodeRuntime []int   `json:"episode_run_time"`
+	Genres         []struct {
+		Name string `json:"name"`
+	} `json:"genres"`
+	ExternalIDs struct {
 		IMDB string `json:"imdb_id"`
 		TVDB int64  `json:"tvdb_id"`
 	} `json:"external_ids"`

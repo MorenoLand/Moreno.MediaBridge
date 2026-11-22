@@ -2,11 +2,110 @@ package app
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strconv"
 	"sync"
 	"time"
 )
+
+// TitleDetail is the Seerr-style metadata panel for one TMDB title.
+type TitleDetail struct {
+	MediaType string   `json:"mediaType"`
+	TMDBID    int64    `json:"tmdbId"`
+	Title     string   `json:"title"`
+	Year      int      `json:"year"`
+	Overview  string   `json:"overview,omitempty"`
+	Tagline   string   `json:"tagline,omitempty"`
+	Status    string   `json:"status,omitempty"`
+	Poster    string   `json:"poster,omitempty"`
+	Backdrop  string   `json:"backdrop,omitempty"`
+	Rating    float64  `json:"rating,omitempty"`
+	Votes     int      `json:"votes,omitempty"`
+	Runtime   int      `json:"runtime,omitempty"`
+	Genres    []string `json:"genres,omitempty"`
+}
+
+func (t *TMDBClient) TitleDetail(ctx context.Context, mediaType string, id int64) (TitleDetail, error) {
+	var doc tmdbDetails
+	if err := t.getJSON(ctx, fmt.Sprintf("/%s/%d?append_to_response=external_ids", mediaType, id), &doc); err != nil {
+		return TitleDetail{}, err
+	}
+	title, date := doc.Title, doc.ReleaseDate
+	if mediaType == "tv" {
+		title, date = doc.Name, doc.FirstAirDate
+	}
+	runtime := doc.Runtime
+	if runtime == 0 && len(doc.EpisodeRuntime) > 0 {
+		runtime = doc.EpisodeRuntime[0]
+	}
+	detail := TitleDetail{
+		MediaType: mediaType, TMDBID: id, Title: title, Year: tmdbYear(date),
+		Overview: doc.Overview, Tagline: doc.Tagline, Status: doc.Status,
+		Poster: PosterURL(doc.PosterPath, "w342"), Backdrop: PosterURL(doc.BackdropPath, "w1280"),
+		Rating: doc.VoteAverage, Votes: doc.VoteCount, Runtime: runtime,
+	}
+	for _, genre := range doc.Genres {
+		detail.Genres = append(detail.Genres, genre.Name)
+	}
+	return detail, nil
+}
+
+func (s *server) handleRRTitle(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		methodNotAllowed(w, http.MethodGet)
+		return
+	}
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	mediaType := r.URL.Query().Get("type")
+	if mediaType != "movie" && mediaType != "tv" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be movie or tv"})
+		return
+	}
+	id, _ := strconv.ParseInt(r.URL.Query().Get("id"), 10, 64)
+	if id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid id"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 25*time.Second)
+	defer cancel()
+	detail, err := s.tmdb.TitleDetail(ctx, mediaType, id)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	item, inCatalog := s.catalog.Get(mediaType + ":" + strconv.FormatInt(id, 10))
+	lib, _ := s.jellyfinLibrary(ctx)
+	available := false
+	if inCatalog {
+		available = s.catalogView(ctx, item, lib).Available
+	} else if lib != nil {
+		if mediaType == "movie" {
+			available = lib.movies[id]
+		} else {
+			available = len(lib.seasons(CatalogItem{TMDBID: id})) > 0
+		}
+	}
+	var request *MediaRequest
+	for _, req := range s.requests.List() {
+		if req.MediaType != mediaType || req.TMDBID != id {
+			continue
+		}
+		if !sess.IsAdmin && req.UserID != sess.JellyfinUserID {
+			continue
+		}
+		copy := req
+		request = &copy
+	}
+	payload := map[string]any{"detail": detail, "available": available, "request": request}
+	if inCatalog {
+		payload["catalog"] = item
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
 
 // discoverItem is a TMDB result plus what MediaBridge and Jellyfin know about it.
 type discoverItem struct {

@@ -457,6 +457,8 @@ func Run() {
 	mux.HandleFunc("/api/rr/grab", srv.handleRRGrab)
 	mux.HandleFunc("/api/rr/search", srv.handleRRSearch)
 	mux.HandleFunc("/api/rr/requests", srv.handleRRRequests)
+	mux.HandleFunc("/api/rr/title", srv.handleRRTitle)
+	mux.HandleFunc("/api/rr/requests/remove", srv.handleRRRequestRemove)
 	mux.HandleFunc("/api/rr/requests/status", srv.handleRRRequestStatus)
 	mux.HandleFunc("/api/rr/downloads", srv.handleRRDownloads)
 	mux.HandleFunc("/api/rr/indexers", srv.handleRRIndexers)

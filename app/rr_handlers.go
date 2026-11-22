@@ -594,6 +594,37 @@ func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, req)
 }
 
+func (s *server) handleRRRequestRemove(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		methodNotAllowed(w, http.MethodPost)
+		return
+	}
+	sess, ok := s.requireSession(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		ID string `json:"id"`
+	}
+	if !decodeJSON(w, r, 8<<10, &body) {
+		return
+	}
+	req, found := s.requests.Get(body.ID)
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "request not found"})
+		return
+	}
+	if !sess.IsAdmin && req.UserID != sess.JellyfinUserID {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "requires a Jellyfin administrator"})
+		return
+	}
+	if err := s.requests.Remove(body.ID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "removed"})
+}
+
 func (s *server) refreshRequestAvailability(ctx context.Context) {
 	lib, err := s.jellyfinLibrary(ctx)
 	if err != nil {

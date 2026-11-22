@@ -101,7 +101,7 @@
 <section id="dash-view" class="view wide" hidden>
   <div id="toolbar" class="toolbar" role="toolbar" aria-label="Transfer controls" hidden>
     <button type="button" id="view-toggle" title="Toggle card view"><span data-icon="grid"></span></button>
-    <button type="button" id="rr-open" class="lib-toggle" title="Library"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v4H4z"></path><path d="M6 9v10M10 9v10M14 9v10M18 9v10"></path></svg></span></button>
+    <button type="button" id="rr-open" class="lib-toggle" title="Library"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 6 4 14"></path><path d="M12 6v14"></path><path d="M8 8v12"></path><path d="M4 4v16"></path></svg></span></button>
     <span class="tb-sep"></span>
     <button type="button" data-action="resume" title="Start selected"><span data-icon="play"></span><span>Start</span></button>
     <button type="button" data-action="pause" title="Pause selected"><span data-icon="pause"></span><span>Pause</span></button>
@@ -194,7 +194,6 @@
     <nav id="rr-tabs" class="rr-nav" role="tablist">
       <button type="button" data-rrtab="discover" class="on">Discover</button>
       <button type="button" data-rrtab="library">Catalog</button>
-      <button type="button" data-rrtab="wanted">Wanted</button>
       <button type="button" data-rrtab="requests">Requests</button>
       <button type="button" data-rrtab="downloads">Downloads</button>
       <button type="button" data-rrtab="remote">Remote</button>
@@ -205,13 +204,6 @@
     </div>
   </aside>
   <div class="rr-main">
-    <header class="rr-head">
-      <div>
-        <h2 id="rr-title">Library</h2>
-        <p id="rr-sub">Browse and manage monitored titles</p>
-      </div>
-      <span id="rr-count" class="rr-count"></span>
-    </header>
     <p id="rr-msg" class="findrr-msg" hidden></p>
     <div id="rr-body" class="rr-body"></div>
   </div>
@@ -409,10 +401,6 @@
 
 <div id="remote-modal" class="modal" hidden>
   <div class="modal-card remote-card" role="dialog" aria-modal="true" aria-label="Remote Jellyfin">
-    <div class="modal-head">
-      <h2>Remote Jellyfin</h2>
-      <button type="button" id="remote-close" class="icon-btn" title="Close" aria-label="Close"><span class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg></span></button>
-    </div>
     <div class="remote-accounts">
       <select id="remote-account" aria-label="Remote account"></select>
       <button type="button" id="remote-add-toggle" class="ghost-btn">Add server</button>
@@ -433,9 +421,6 @@
     <div id="remote-browse" class="remote-browse"></div>
     <div class="remote-jobs-head"><h3>Downloads</h3></div>
     <div id="remote-jobs" class="remote-jobs"></div>
-    <div class="modal-foot">
-      <button type="button" id="remote-cancel" class="ghost-btn">Close</button>
-    </div>
   </div>
 </div>
 
