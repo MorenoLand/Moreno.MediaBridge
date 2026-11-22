@@ -5283,16 +5283,18 @@ function renderRemoteBrowse() {
     return;
   }
   for (const view of views) {
-    const row = remoteNode("div", "remote-row");
+    const row = remoteNode("div", "remote-row remote-clickable");
+    row.tabIndex = 0;
     row.appendChild(remoteThumb(view));
     const meta = remoteNode("div", "remote-meta");
     meta.appendChild(remoteNode("p", "remote-name", view.name));
     meta.appendChild(remoteNode("p", "remote-sub", view.collectionType || "Library"));
     row.appendChild(meta);
-    const btn = remoteNode("button", "ghost-btn remote-action", "Open");
-    btn.type = "button";
-    btn.addEventListener("click", () => void loadRemoteItems(view));
-    row.appendChild(btn);
+    const open = () => void loadRemoteItems(view);
+    row.addEventListener("click", open);
+    row.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); open(); }
+    });
     list.appendChild(row);
   }
 }
