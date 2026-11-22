@@ -11,6 +11,7 @@ for the frontend, no third-party Go modules.
 - Poster art from TMDB, with a manual Identify search per download
 - Finished downloads can be imported one at a time or in bulk
 - Sync movies and shows from multiple remote Jellyfin servers into staging
+- Optional Torznab bridge to Torrentio so Prowlarr can search every provider it scrapes
 - Useful as an iframe inside a Jellyfin dashboard page, or standalone
 
 ## Requirements
@@ -70,6 +71,9 @@ The binary embeds `web/`, so it can be copied anywhere on its own.
 | `backdropRotateMinutes` | `5` | Minutes between backdrop swaps (crossfaded, login and dashboard). `0` disables. Only directory pools rotate. |
 | `logFile` | `mediabridge.log` | Single log file. Relative paths sit next to `config.json`. |
 | `logMaxMB` | `10` | Cap for that file; it is truncated past this size. `0` disables the cap. |
+| `torrentio.enabled` | `false` | Serves a Torznab endpoint at `/torrentio/api` so Prowlarr can search Torrentio’s providers. |
+| `torrentio.apiKey` | *(none)* | Required when enabled; use the same value as Prowlarr’s API key for this indexer. |
+| `torrentio.baseUrl` | `https://torrentio.strem.fun` | Torrentio scraper base URL. |
 
 Environment variables override the file, which is handy for containers and for
 keeping `config.json` identical across machines:

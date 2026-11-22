@@ -54,6 +54,18 @@ type Config struct {
 	// were never imported. See app/arr.go for the state definitions.
 	Radarr ArrConfig `json:"radarr"`
 	Sonarr ArrConfig `json:"sonarr"`
+	// Torrentio is an optional Torznab endpoint. When enabled, Prowlarr can
+	// add MediaBridge as a Generic Torznab indexer and search every provider
+	// Torrentio scrapes, including sites Prowlarr has no definition for.
+	Torrentio TorrentioConfig `json:"torrentio"`
+}
+
+// TorrentioConfig points at the Torrentio scraper. APIKey is required when
+// Enabled is true; requests without it get a 401.
+type TorrentioConfig struct {
+	Enabled bool   `json:"enabled"`
+	APIKey  string `json:"apiKey"`
+	BaseURL string `json:"baseUrl"`
 }
 
 // ArrConfig points at a Radarr or Sonarr instance. Leave APIKey empty to
@@ -138,6 +150,7 @@ func defaultConfig() Config {
 		LogMaxMB:              10,
 		Radarr:                ArrConfig{Host: "127.0.0.1", Port: 7878},
 		Sonarr:                ArrConfig{Host: "127.0.0.1", Port: 8989},
+		Torrentio:             TorrentioConfig{BaseURL: "https://torrentio.strem.fun"},
 	}
 }
 

@@ -271,6 +271,9 @@ func Run() {
 	mux.HandleFunc("/api/session-settings", srv.handleSessionSettings)
 	mux.HandleFunc("/api/port-test", srv.handlePortTest)
 	mux.HandleFunc("/api/health", srv.handleHealth)
+	if srv.cfg.Torrentio.Enabled {
+		mux.HandleFunc("/torrentio/api", srv.handleTorrentio)
+	}
 
 	httpServer := &http.Server{
 		Addr:              cfg.Listen,
@@ -284,6 +287,9 @@ func Run() {
 	infoLog.Printf("MediaBridge %s listening on http://%s", version, cfg.Listen)
 	infoLog.Printf("  jellyfin     -> %s", cfg.Jellyfin.URL)
 	infoLog.Printf("  transmission -> %s", cfg.Transmission.URL)
+	if cfg.Torrentio.Enabled {
+		infoLog.Printf("  torrentio    -> /torrentio/api")
+	}
 
 	go func() {
 		if err := httpServer.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
