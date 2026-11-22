@@ -205,7 +205,7 @@ body:has(#dash-view:not([hidden])) { padding: 0; }
   border: 1px solid var(--line);
   border-radius: 12px;
   overflow: hidden;
-  background: rgba(8, 11, 16, 0.5);
+  background: transparent;
 }
 .toolbar button.on { color: var(--accent); background: rgba(0, 164, 220, 0.14); }
 
