@@ -4220,6 +4220,7 @@ function flipClose() {
 
 let movieOpenId = null;
 let remoteCaseBatchId = null;
+let remoteCaseTorrent = null;
 let lastFocused = null;
 
 // Remote batches get the same 3D case as a torrent. The panel is simpler
@@ -4250,11 +4251,12 @@ function openRemoteBatch(b, sourceEl) {
   ov.classList.add("opening");
   const frac = b.total > 0 ? b.done / b.total : (b.jobs ? b.doneJobs / b.jobs : 0);
   const t = {
-    id: 0, name: b.title || "Remote download", percentDone: frac,
+    id: b.id, name: b.title || "Remote download", percentDone: frac,
     status: b.status === "done" ? 0 : 4, isFinished: b.status === "done",
     totalSize: b.total, downloadedEver: b.done, rateDownload: 0, rateUpload: 0,
     eta: -1, peersConnected: 0, labels: [], downloadDir: "", art,
   };
+  remoteCaseTorrent = t;
   flipOpen(sourceEl, t);
   if (b.imageItem && !b.manual) {
     api(`api/remote/item?account=${encodeURIComponent(b.accountId)}&item=${encodeURIComponent(b.imageItem)}`)
@@ -4334,6 +4336,7 @@ async function openMovie(id, sourceEl) {
   if (!t) return;
   movieOpenId = id;
   remoteCaseBatchId = null;
+  remoteCaseTorrent = null;
   // Everything cached for the previous title goes with it: the still belongs
   // to another film, the panel's registry points at a box that is no longer
   // connected, and the stamp of a previous payload would let the first poll
@@ -4745,6 +4748,15 @@ function updateRemoteBatchOverlay(b) {
   if (facts) facts.textContent = `${b.doneJobs || 0} / ${b.jobs || 0} files · ${bytes(b.done)}`;
   if (fill) fill.style.width = pct + "%";
   if (label) label.textContent = pct + "%";
+  if (remoteCaseTorrent && remoteCaseTorrent.id === b.id) {
+    remoteCaseTorrent.percentDone = frac;
+    remoteCaseTorrent.totalSize = b.total;
+    remoteCaseTorrent.downloadedEver = b.done;
+    remoteCaseTorrent.status = b.status === "done" ? 0 : 4;
+    remoteCaseTorrent.isFinished = b.status === "done";
+    remoteCaseTorrent.name = b.title || remoteCaseTorrent.name;
+    repaintCaseBack(remoteCaseTorrent, movieArt);
+  }
   const filesList = body.querySelector(".remote-case-files");
   if (filesList) void fillRemoteCaseFiles(b, filesList);
 }
