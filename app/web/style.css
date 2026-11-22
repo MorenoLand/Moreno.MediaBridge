@@ -3156,8 +3156,8 @@ body.is-embedded .login-wrap {
   gap: 10px;
   padding: 14px 12px 12px;
   border-right: 1px solid var(--line);
-  background: rgba(12, 15, 21, 0.94);
-  backdrop-filter: blur(14px);
+  background: #0c0f15;
+  backdrop-filter: none;
 }
 .rr-nav { display: flex; flex-direction: column; gap: 3px; }
 .rr-nav button {
@@ -3191,8 +3191,8 @@ body.is-embedded .login-wrap {
   flex-direction: column;
   padding: 14px 20px 0;
   overflow: hidden;
-  background: rgba(12, 15, 21, 0.94);
-  backdrop-filter: blur(10px);
+  background: #0c0f15;
+  backdrop-filter: none;
 }
 .rr-body { flex: 1; min-height: 0; overflow: auto; padding: 16px 2px 26px; }
 .rr-search { display: flex; gap: 8px; margin-bottom: 12px; }
