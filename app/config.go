@@ -84,6 +84,10 @@ type JellyfinConfig struct {
 	// Jellyfin treats each login as a new device and the dashboard fills up
 	// with orphaned sessions.
 	DeviceID string `json:"deviceId"`
+	// APIKey is optional and only used for local library lookups when the
+	// signed-in session has no Jellyfin token (for example a remembered
+	// session restored after a restart). It is never sent to the browser.
+	APIKey string `json:"apiKey"`
 }
 
 type TransmissionConfig struct {

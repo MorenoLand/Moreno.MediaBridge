@@ -35,8 +35,8 @@ func TestLocalLibraryMatchesProviderAndSeason(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	srv := &server{cfg: Config{Jellyfin: JellyfinConfig{URL: ts.URL}}}
-	sess := Session{JellyfinUserID: "local-test-user", JellyfinToken: "token"}
+	srv := &server{cfg: Config{Jellyfin: JellyfinConfig{URL: ts.URL, APIKey: "token"}}}
+	sess := Session{JellyfinUserID: "local-test-user"}
 	lib := srv.localLibraryFor(context.Background(), sess)
 	if lib == nil {
 		t.Fatal("expected a local library")

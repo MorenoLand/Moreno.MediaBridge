@@ -47,12 +47,16 @@ func localNameKey(kind, name string, year int) string {
 }
 
 func (s *server) localLibraryFor(ctx context.Context, sess Session) *localLibrary {
-	if sess.JellyfinToken == "" || sess.JellyfinUserID == "" {
+	token := sess.JellyfinToken
+	if token == "" {
+		token = s.cfg.Jellyfin.APIKey
+	}
+	if token == "" || sess.JellyfinUserID == "" {
 		return nil
 	}
 	key := sess.JellyfinUserID
 	localMu.Lock()
-	if hit, ok := localCache[key]; ok && hit.token == sess.JellyfinToken && time.Since(hit.at) < 3*time.Minute {
+	if hit, ok := localCache[key]; ok && hit.token == token && time.Since(hit.at) < 3*time.Minute {
 		localMu.Unlock()
 		return hit
 	}
@@ -64,7 +68,7 @@ func (s *server) localLibraryFor(ctx context.Context, sess Session) *localLibrar
 	if err != nil {
 		return nil
 	}
-	req.Header.Set("Authorization", `MediaBrowser Token="`+sess.JellyfinToken+`"`)
+	req.Header.Set("Authorization", `MediaBrowser Token="`+token+`"`)
 	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
 	if err != nil {
 		return nil
@@ -94,7 +98,7 @@ func (s *server) localLibraryFor(ctx context.Context, sess Session) *localLibrar
 	}
 
 	lib := &localLibrary{
-		at: time.Now(), token: sess.JellyfinToken,
+		at: time.Now(), token: token,
 		byProvider: map[string]localCopy{},
 		byName:     map[string]localCopy{},
 		byNameOnly: map[string]localCopy{},

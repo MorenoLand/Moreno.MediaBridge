@@ -53,6 +53,7 @@ The binary embeds `web/`, so it can be copied anywhere on its own.
 | `jellyfin.clientName` | `MediaBridge` | Shown in Jellyfin's dashboard. |
 | `jellyfin.deviceName` | `Server` | Shown in Jellyfin's dashboard. |
 | `jellyfin.deviceId` | `moreno-mediabridge` | **Keep stable** across restarts, or Jellyfin logs a new device every time. |
+| `jellyfin.apiKey` | *(none)* | Optional Jellyfin API key used for local library lookups when the session has no Jellyfin token. |
 | `transmission.url` | `http://127.0.0.1:9091` | RPC is appended automatically. |
 | `transmission.pollSeconds` | `3` | Front-end refresh interval. |
 | `transmission.username` / `.password` | *(none)* | Credentials for the daemon's own RPC auth. Needed when the daemon has "Require authentication" enabled; polling fails without them. |
