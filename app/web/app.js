@@ -7550,7 +7550,7 @@ async function mbOpenReleases(mediaType, tmdbId, requestID) {
         if (!rel) return;
         try {
           await api("api/rr/grab", { method: "POST", body: JSON.stringify({ id: itemID, hash: rel.hash, season, force: true }) });
-          if (requestID) await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: requestID, status: "approved" }) });
+          if (requestID) await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: requestID, status: "approved", skipSearch: true }) });
           mbSay(`Grabbed ${rel.quality.name}`);
           await back();
         } catch (err) { mbSay(err.message, true); }

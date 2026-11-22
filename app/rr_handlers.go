@@ -578,8 +578,9 @@ func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		ID     string `json:"id"`
-		Status string `json:"status"`
+		ID         string `json:"id"`
+		Status     string `json:"status"`
+		SkipSearch bool   `json:"skipSearch"`
 	}
 	if !decodeJSON(w, r, 8<<10, &body) {
 		return
@@ -604,7 +605,7 @@ func (s *server) handleRRRequestStatus(w http.ResponseWriter, r *http.Request) {
 		defer cancel()
 		if item, err := s.addCatalogItem(ctx, req.MediaType, req.TMDBID, req.Seasons, ""); err != nil {
 			log.Printf("request %s add: %v", req.ID, err)
-		} else {
+		} else if !body.SkipSearch {
 			s.searchItemAsync(item)
 		}
 	}
