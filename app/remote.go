@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -232,7 +233,8 @@ type remoteItem struct {
 }
 
 type remoteItemsReply struct {
-	Items []remoteItem `json:"Items"`
+	Items            []remoteItem `json:"Items"`
+	TotalRecordCount int          `json:"TotalRecordCount"`
 }
 
 // RemoteItemView is the browser-facing shape. Jellyfin uses PascalCase; the
@@ -252,6 +254,11 @@ type RemoteItemView struct {
 	ProviderIds       map[string]string `json:"providerIds,omitempty"`
 	Local             bool              `json:"local,omitempty"`
 	LocalSize         int64             `json:"localSize,omitempty"`
+}
+
+type remoteSizeEntry struct {
+	at    time.Time
+	sizes map[string]int64
 }
 
 func remoteItemSize(i remoteItem) int64 {
@@ -316,25 +323,18 @@ func remoteViewList(items []remoteItem) []RemoteItemView {
 }
 
 // remoteChildSizes sums the playable sizes under parent, grouped by series or
-// season. Jellyfin has no aggregate size on a Series or Season, so one paged
-// episode query does it in a single round trip.
+// season. Jellyfin has no aggregate size on a Series or Season, so it pages
+// through episodes; the first page carries the total and the rest are fetched
+// concurrently because every page does its own scan.
 func remoteChildSizes(ctx context.Context, acc RemoteAccount, parent, group string) map[string]int64 {
+	const pageSize = 200
+	const workers = 6
 	sizes := map[string]int64{}
-	start := 0
-	for page := 0; page < 100; page++ {
-		q := url.Values{}
-		q.Set("ParentId", parent)
-		q.Set("Recursive", "true")
-		q.Set("IncludeItemTypes", "Episode")
-		q.Set("Fields", "MediaSources,SeriesId,SeasonId")
-		q.Set("Limit", "200")
-		q.Set("StartIndex", fmt.Sprint(start))
-		q.Set("EnableTotalRecordCount", "false")
-		var out remoteItemsReply
-		if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items", q, &out); err != nil {
-			break
-		}
-		for _, item := range out.Items {
+	var mu sync.Mutex
+	collect := func(items []remoteItem) {
+		mu.Lock()
+		defer mu.Unlock()
+		for _, item := range items {
 			key := item.SeriesID
 			if group == "season" {
 				key = item.SeasonID
@@ -343,31 +343,81 @@ func remoteChildSizes(ctx context.Context, acc RemoteAccount, parent, group stri
 				sizes[key] += remoteItemSize(item)
 			}
 		}
-		if len(out.Items) < 200 {
-			break
-		}
-		start += len(out.Items)
 	}
+	fetch := func(start int, withCount bool) ([]remoteItem, int) {
+		q := url.Values{}
+		q.Set("ParentId", parent)
+		q.Set("Recursive", "true")
+		q.Set("IncludeItemTypes", "Episode")
+		q.Set("Fields", "MediaSources,SeriesId,SeasonId")
+		q.Set("Limit", strconv.Itoa(pageSize))
+		q.Set("StartIndex", strconv.Itoa(start))
+		q.Set("EnableTotalRecordCount", strconv.FormatBool(withCount))
+		var out remoteItemsReply
+		if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items", q, &out); err != nil {
+			return nil, 0
+		}
+		return out.Items, out.TotalRecordCount
+	}
+	first, total := fetch(0, true)
+	collect(first)
+	if len(first) < pageSize {
+		return sizes
+	}
+	if total <= 0 {
+		for start := len(first); ; start += pageSize {
+			page, _ := fetch(start, false)
+			collect(page)
+			if len(page) < pageSize {
+				break
+			}
+		}
+		return sizes
+	}
+	starts := make([]int, 0, total/pageSize)
+	for start := pageSize; start < total; start += pageSize {
+		starts = append(starts, start)
+	}
+	sem := make(chan struct{}, workers)
+	var wg sync.WaitGroup
+	for _, start := range starts {
+		wg.Add(1)
+		go func(start int) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			page, _ := fetch(start, false)
+			collect(page)
+		}(start)
+	}
+	wg.Wait()
 	return sizes
 }
 
 func remoteItems(ctx context.Context, acc RemoteAccount, parent string) ([]RemoteItemView, error) {
+	// Aggregating every episode's size made the library request scale with the
+	// whole episode count, which Jellyfin's own page never does. Movies carry
+	// their size directly; series sizes are resolved separately.
+	return remoteItemsWithFields(ctx, acc, parent, "ProductionYear,Overview,MediaSources,ImageTags,ProviderIds")
+}
+
+func remoteItemsLite(ctx context.Context, acc RemoteAccount, parent string) ([]RemoteItemView, error) {
+	return remoteItemsWithFields(ctx, acc, parent, "ProductionYear,ProviderIds")
+}
+
+func remoteItemsWithFields(ctx context.Context, acc RemoteAccount, parent, fields string) ([]RemoteItemView, error) {
 	q := url.Values{}
 	q.Set("ParentId", parent)
 	q.Set("Recursive", "true")
 	q.Set("IncludeItemTypes", "Series,Movie")
-	q.Set("Fields", "ProductionYear,Overview,MediaSources,ImageTags,ProviderIds")
+	q.Set("Fields", fields)
 	q.Set("SortBy", "SortName")
 	q.Set("Limit", "500")
 	var out remoteItemsReply
 	if err := remoteGet(ctx, acc, "/Users/"+url.PathEscape(acc.UserID)+"/Items", q, &out); err != nil {
 		return nil, err
 	}
-	views := remoteViewList(out.Items)
-	// Aggregating every episode's size made the library request scale with the
-	// whole episode count, which Jellyfin's own page never does. Movies carry
-	// their size directly; series sizes are resolved in the season view.
-	return views, nil
+	return remoteViewList(out.Items), nil
 }
 
 func remoteSeasons(ctx context.Context, acc RemoteAccount, seriesID string) ([]RemoteItemView, error) {

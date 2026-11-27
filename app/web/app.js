@@ -5149,6 +5149,7 @@ async function loadRemoteItems(view) {
     remoteMsg(String(err.message || err), true);
   }
   renderRemoteBrowse();
+  void enrichRemoteSizes(view);
 }
 
 function remoteIconButton(title, svg, onClick) {
@@ -5255,14 +5256,54 @@ async function loadRemoteJobs() {
   } catch {}
 }
 
+function remoteItemSub(item) {
+  const type = item.type === "Series" ? "Series" : "Movie";
+  const size = item.size ? bytes(item.size) : "";
+  const localText = item.local ? (item.localSize ? `In library ${bytes(item.localSize)}` : "In library") : "";
+  return { parts: [type, size], localText };
+}
+
+function fillRemoteSub(node, parts, localText) {
+  node.replaceChildren();
+  node.appendChild(document.createTextNode(parts.filter(Boolean).join(" · ")));
+  if (localText) {
+    node.appendChild(document.createTextNode(" · "));
+    node.appendChild(remoteNode("span", "remote-local", localText));
+  }
+}
+
 function remoteSub(parts, localText) {
   const p = remoteNode("p", "remote-sub", "");
-  p.appendChild(document.createTextNode(parts.filter(Boolean).join(" · ")));
-  if (localText) {
-    p.appendChild(document.createTextNode(" · "));
-    p.appendChild(remoteNode("span", "remote-local", localText));
-  }
+  fillRemoteSub(p, parts, localText);
   return p;
+}
+
+function refreshRemoteSizeLabels() {
+  if (!remoteState || remoteState.series) return;
+  const byID = new Map(remoteState.items.map((item) => [item.id, item]));
+  el.remoteBrowse.querySelectorAll("[data-size-for]").forEach((node) => {
+    const item = byID.get(node.dataset.sizeFor);
+    if (!item) return;
+    const info = remoteItemSub(item);
+    fillRemoteSub(node, info.parts, info.localText);
+  });
+}
+
+async function enrichRemoteSizes(view) {
+  if (!remoteState || !view) return;
+  try {
+    const data = await api(`api/remote/sizes?account=${encodeURIComponent(remoteState.accountId)}&parent=${encodeURIComponent(view.id)}`);
+    if (!remoteState || !remoteState.view || remoteState.view.id !== view.id || remoteState.series) return;
+    const sizes = new Map((data.items || []).map((entry) => [entry.id, entry]));
+    for (const item of remoteState.items) {
+      const hit = sizes.get(item.id);
+      if (!hit) continue;
+      if (hit.size) item.size = hit.size;
+      if (hit.local) item.local = true;
+      if (hit.localSize) item.localSize = hit.localSize;
+    }
+    refreshRemoteSizeLabels();
+  } catch {}
 }
 
 function remotePickToggle(id, shift, list) {
@@ -5444,14 +5485,15 @@ function renderRemoteBrowse() {
     remotePickContext = { kind: "items", list: items };
     for (const item of items) {
       const row = remoteNode("div", "remote-row");
+      row.dataset.itemId = item.id;
       row.appendChild(remotePickBox(item.id, items));
       row.appendChild(remoteThumb(item));
       const meta = remoteNode("div", "remote-meta");
       meta.appendChild(remoteNode("p", "remote-name", item.name + (item.productionYear ? ` (${item.productionYear})` : "")));
-      const type = item.type === "Series" ? "Series" : "Movie";
-      const size = item.size ? bytes(item.size) : "";
-      const localText = item.local ? (item.localSize ? `In library ${bytes(item.localSize)}` : "In library") : "";
-      meta.appendChild(remoteSub([type, size], localText));
+      const info = remoteItemSub(item);
+      const sub = remoteSub(info.parts, info.localText);
+      sub.dataset.sizeFor = item.id;
+      meta.appendChild(sub);
       row.appendChild(meta);
       const tmdbID = parseInt((item.providerIds && item.providerIds.Tmdb) || "0", 10);
       const open = () => {

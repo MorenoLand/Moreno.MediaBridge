@@ -155,6 +155,109 @@ func (s *server) handleRemoteItems(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (s *server) remoteSeriesSizes(ctx context.Context, acc RemoteAccount, parent string) map[string]int64 {
+	key := acc.ID + "|" + parent
+	s.remoteSizeMu.Lock()
+	if hit, ok := s.remoteSizes[key]; ok && time.Since(hit.at) < 10*time.Minute {
+		sizes := hit.sizes
+		s.remoteSizeMu.Unlock()
+		return sizes
+	}
+	s.remoteSizeMu.Unlock()
+	sizes := remoteChildSizes(ctx, acc, parent, "series")
+	s.remoteSizeMu.Lock()
+	if s.remoteSizes == nil || len(s.remoteSizes) > 64 {
+		s.remoteSizes = map[string]remoteSizeEntry{}
+	}
+	s.remoteSizes[key] = remoteSizeEntry{at: time.Now(), sizes: sizes}
+	s.remoteSizeMu.Unlock()
+	return sizes
+}
+
+type remoteSizeView struct {
+	ID        string `json:"id"`
+	Size      int64  `json:"size,omitempty"`
+	LocalSize int64  `json:"localSize,omitempty"`
+	Local     bool   `json:"local,omitempty"`
+}
+
+func (s *server) handleRemoteSizes(w http.ResponseWriter, r *http.Request) {
+	sess, ok := s.remoteAdmin(w, r)
+	if !ok {
+		return
+	}
+	acc, ok := s.remoteAccount(w, r)
+	if !ok {
+		return
+	}
+	parent := strings.TrimSpace(r.URL.Query().Get("parent"))
+	if parent == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "missing library"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	defer cancel()
+	items, err := remoteItemsLite(ctx, acc, parent)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	hasSeries := false
+	for _, item := range items {
+		if item.Type == "Series" {
+			hasSeries = true
+			break
+		}
+	}
+	var remoteSizes map[string]int64
+	var wg sync.WaitGroup
+	if hasSeries {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			remoteSizes = s.remoteSeriesSizes(ctx, acc, parent)
+		}()
+	}
+	lib := s.localLibraryFor(ctx, sess)
+	matches := map[string]localCopy{}
+	var seriesIDs, movieIDs []string
+	if lib != nil {
+		for _, item := range items {
+			found, ok := lib.match(item.Type, item.ProviderIds, item.Name, item.ProductionYear)
+			if !ok {
+				continue
+			}
+			matches[item.ID] = found
+			switch found.Type {
+			case "Series":
+				seriesIDs = append(seriesIDs, found.ID)
+			case "Movie":
+				movieIDs = append(movieIDs, found.ID)
+			}
+		}
+	}
+	localSeries := s.localSeriesTotals(ctx, sess, seriesIDs)
+	localMovies := s.localItemSizes(ctx, sess, movieIDs)
+	wg.Wait()
+	out := make([]remoteSizeView, 0, len(items))
+	for _, item := range items {
+		entry := remoteSizeView{ID: item.ID, Size: remoteSizes[item.ID]}
+		if found, ok := matches[item.ID]; ok {
+			entry.Local = true
+			if found.Type == "Series" {
+				entry.LocalSize = localSeries[found.ID]
+			} else {
+				entry.LocalSize = localMovies[found.ID]
+			}
+		}
+		if entry.Size == 0 && !entry.Local {
+			continue
+		}
+		out = append(out, entry)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"items": out})
+}
+
 func (s *server) handleRemoteSeasons(w http.ResponseWriter, r *http.Request) {
 	sess, ok := s.remoteAdmin(w, r)
 	if !ok {

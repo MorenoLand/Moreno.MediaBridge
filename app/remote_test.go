@@ -2,10 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -66,6 +69,112 @@ func TestRemoteLoginAndBrowse(t *testing.T) {
 	item, err := remoteItemByID(context.Background(), acc, "e1")
 	if err != nil || item.Name != "Episode Two" || item.SeriesName != "Test Show" {
 		t.Fatalf("item = %+v, %v", item, err)
+	}
+}
+
+func TestRemoteChildSizesPagesConcurrently(t *testing.T) {
+	const total = 450
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/Users/u1/Items" {
+			http.NotFound(w, r)
+			return
+		}
+		start, _ := strconv.Atoi(r.URL.Query().Get("StartIndex"))
+		limit, _ := strconv.Atoi(r.URL.Query().Get("Limit"))
+		if limit <= 0 {
+			limit = 200
+		}
+		n := limit
+		if start+n > total {
+			n = total - start
+		}
+		items := make([]map[string]any, 0, n)
+		for i := 0; i < n; i++ {
+			items = append(items, map[string]any{
+				"Id": fmt.Sprintf("e%d", start+i), "Type": "Episode",
+				"SeriesId": "s1", "SeasonId": "sea1",
+				"MediaSources": []map[string]any{{"Size": 2}},
+			})
+		}
+		reply := map[string]any{"Items": items}
+		if r.URL.Query().Get("EnableTotalRecordCount") == "true" {
+			reply["TotalRecordCount"] = total
+		}
+		_ = json.NewEncoder(w).Encode(reply)
+	}))
+	defer ts.Close()
+	acc := RemoteAccount{URL: ts.URL, UserID: "u1", Token: "token"}
+	sizes := remoteChildSizes(context.Background(), acc, "v1", "series")
+	if sizes["s1"] != total*2 {
+		t.Fatalf("series size = %d, want %d", sizes["s1"], total*2)
+	}
+}
+
+func TestRemoteSizesEndpointCombinesRemoteAndLocal(t *testing.T) {
+	remoteSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/Users/u1/Items" {
+			http.NotFound(w, r)
+			return
+		}
+		if r.URL.Query().Get("IncludeItemTypes") == "Episode" {
+			reply := map[string]any{"Items": []any{
+				map[string]any{"Id": "e1", "Type": "Episode", "SeriesId": "s1", "MediaSources": []any{map[string]any{"Size": 100}}},
+				map[string]any{"Id": "e2", "Type": "Episode", "SeriesId": "s1", "MediaSources": []any{map[string]any{"Size": 200}}},
+			}}
+			if r.URL.Query().Get("EnableTotalRecordCount") == "true" {
+				reply["TotalRecordCount"] = 2
+			}
+			_ = json.NewEncoder(w).Encode(reply)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"Items": []any{
+			map[string]any{"Id": "s1", "Name": "Test Show", "Type": "Series", "ProductionYear": 2020, "ProviderIds": map[string]string{"Tvdb": "99"}},
+		}})
+	}))
+	defer remoteSrv.Close()
+
+	localSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/Shows/ls1/Episodes" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"Items": []any{
+				map[string]any{"Id": "le1", "IndexNumber": 1, "ParentIndexNumber": 1, "MediaSources": []any{map[string]any{"Size": 100}}},
+				map[string]any{"Id": "le2", "IndexNumber": 2, "ParentIndexNumber": 1, "MediaSources": []any{map[string]any{"Size": 200}}},
+			}})
+			return
+		}
+		if r.URL.Path == "/Users/sizes-local-user/Items" {
+			_ = json.NewEncoder(w).Encode(map[string]any{"Items": []any{
+				map[string]any{"Id": "ls1", "Name": "Test Show", "Type": "Series", "ProductionYear": 2020, "ProviderIds": map[string]string{"Tvdb": "99"}},
+			}})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer localSrv.Close()
+
+	srv := &server{
+		cfg:      Config{Jellyfin: JellyfinConfig{URL: localSrv.URL, APIKey: "token"}},
+		sessions: NewSessionStore(""),
+		remote:   NewRemoteStore(""),
+	}
+	raw, _ := srv.sessions.Create("Admin", "sizes-local-user", true, time.Hour, false)
+	if _, err := srv.remote.Add(RemoteAccount{ID: "sizes-acc", URL: remoteSrv.URL, UserID: "u1", Token: "token"}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/api/remote/sizes?account=sizes-acc&parent=v1", nil)
+	req.AddCookie(&http.Cookie{Name: sessionCookieName, Value: raw})
+	rec := httptest.NewRecorder()
+	srv.handleRemoteSizes(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sizes: %d %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Items []remoteSizeView `json:"items"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if len(out.Items) != 1 || out.Items[0].Size != 300 || !out.Items[0].Local || out.Items[0].LocalSize != 300 {
+		t.Fatalf("sizes = %+v", out.Items)
 	}
 }
 

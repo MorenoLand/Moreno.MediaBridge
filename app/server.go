@@ -54,6 +54,9 @@ type server struct {
 	remoteRootMu sync.Mutex
 	remoteRoot   string
 
+	remoteSizeMu sync.Mutex
+	remoteSizes  map[string]remoteSizeEntry
+
 	torrentsMu     sync.Mutex
 	cachedTorrents []Torrent
 	torrentsAt     time.Time
@@ -444,6 +447,7 @@ func Run() {
 	mux.HandleFunc("/api/remote/logout", srv.handleRemoteLogout)
 	mux.HandleFunc("/api/remote/views", srv.handleRemoteViews)
 	mux.HandleFunc("/api/remote/items", srv.handleRemoteItems)
+	mux.HandleFunc("/api/remote/sizes", srv.handleRemoteSizes)
 	mux.HandleFunc("/api/remote/seasons", srv.handleRemoteSeasons)
 	mux.HandleFunc("/api/remote/episodes", srv.handleRemoteEpisodes)
 	mux.HandleFunc("/api/remote/jobs", srv.handleRemoteJobs)
