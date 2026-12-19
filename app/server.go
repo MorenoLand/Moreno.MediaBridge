@@ -890,9 +890,9 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 	if lastErr != "" {
 		txErr = errors.New(lastErr)
 	}
-	if len(torrents) > 0 && s.torrentsCacheAge() < 10*time.Second {
-		// A slow daemon does not need a request every three seconds. Keep the
-		// cached list for ten seconds and only then ask again.
+	if len(torrents) > 0 && s.torrentsCacheAge() < time.Second {
+		// Coalesce requests that arrive together; each scheduled poll still asks
+		// Transmission so torrents added by other clients show up on the next tick.
 		txErr = nil
 	} else if time.Now().After(backoffUntil) {
 		if s.txCallMu.TryLock() {
