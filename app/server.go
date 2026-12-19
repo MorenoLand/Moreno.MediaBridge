@@ -78,6 +78,8 @@ type server struct {
 	imageCache   *ImageCache
 	libMu        sync.Mutex
 	libSnap      *librarySnapshot
+	releaseMu    sync.Mutex
+	releaseCache map[string]releaseCacheEntry
 	configFile   string
 
 	sessionMu         sync.Mutex

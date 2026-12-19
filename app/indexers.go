@@ -152,6 +152,11 @@ func (s *server) searchReleases(ctx context.Context, q SearchQuery, limit int) (
 		name     string
 	}
 	clients := s.indexerClients()
+	if len(clients) == 0 {
+		return nil, nil
+	}
+	searchCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	results := make(chan result, len(clients))
 	for _, ix := range clients {
 		go func(ix Indexer) {
@@ -159,21 +164,48 @@ func (s *server) searchReleases(ctx context.Context, q SearchQuery, limit int) (
 			if activeSolver != nil {
 				timeout = 90 * time.Second
 			}
-			cctx, cancel := context.WithTimeout(ctx, timeout)
+			cctx, cancel := context.WithTimeout(searchCtx, timeout)
 			defer cancel()
 			releases, err := s.searchIndexer(cctx, ix, q, limit)
 			results <- result{releases: releases, err: err, name: ix.Name}
 		}(ix)
 	}
+	hardWait := 6 * time.Second
+	if activeSolver != nil {
+		hardWait = 100 * time.Second
+	}
+	hard := time.NewTimer(hardWait)
+	defer hard.Stop()
+	var grace *time.Timer
+	var graceC <-chan time.Time
+	defer func() {
+		if grace != nil {
+			grace.Stop()
+		}
+	}()
 	var all []Release
 	var errs []string
-	for range clients {
-		res := <-results
-		if res.err != nil {
-			errs = append(errs, res.name+": "+res.err.Error())
-			continue
+	pending := len(clients)
+	for pending > 0 {
+		select {
+		case res := <-results:
+			pending--
+			if res.err != nil {
+				errs = append(errs, res.name+": "+res.err.Error())
+				continue
+			}
+			all = append(all, res.releases...)
+			if len(res.releases) > 0 && grace == nil {
+				grace = time.NewTimer(2 * time.Second)
+				graceC = grace.C
+			}
+		case <-graceC:
+			pending = 0
+		case <-hard.C:
+			pending = 0
+		case <-ctx.Done():
+			pending = 0
 		}
-		all = append(all, res.releases...)
 	}
 	seen := map[string]int{}
 	var out []Release
@@ -195,7 +227,45 @@ func (s *server) searchReleases(ctx context.Context, q SearchQuery, limit int) (
 	if len(out) > limit {
 		out = out[:limit]
 	}
+	s.rememberReleases(out)
 	return out, errs
+}
+
+type releaseCacheEntry struct {
+	at  time.Time
+	rel Release
+}
+
+func (s *server) rememberReleases(releases []Release) {
+	if len(releases) == 0 {
+		return
+	}
+	now := time.Now()
+	s.releaseMu.Lock()
+	defer s.releaseMu.Unlock()
+	if s.releaseCache == nil || len(s.releaseCache) > 4096 {
+		s.releaseCache = map[string]releaseCacheEntry{}
+	}
+	for _, rel := range releases {
+		hash := strings.ToLower(strings.TrimSpace(rel.Hash))
+		if hash != "" {
+			s.releaseCache[hash] = releaseCacheEntry{at: now, rel: rel}
+		}
+	}
+}
+
+func (s *server) releaseByHash(hash string) (Release, bool) {
+	hash = strings.ToLower(strings.TrimSpace(hash))
+	if hash == "" {
+		return Release{}, false
+	}
+	s.releaseMu.Lock()
+	entry, ok := s.releaseCache[hash]
+	s.releaseMu.Unlock()
+	if !ok || time.Since(entry.at) > 15*time.Minute {
+		return Release{}, false
+	}
+	return entry.rel, true
 }
 
 func (s *server) searchIndexer(ctx context.Context, ix Indexer, q SearchQuery, limit int) ([]Release, error) {

@@ -8041,6 +8041,7 @@ async function mbOpenReleases(mediaType, tmdbId, requestID) {
     season = (seasons && seasons[0]) || 0;
   }
   mbBody.innerHTML = `<p class="rr-empty">Searching releases…</p>`;
+  mbSay("");
   try {
     const [data, meta] = await Promise.all([
       api(`api/rr/releases?id=${encodeURIComponent(itemID)}${season ? `&season=${season}` : ""}`),
@@ -8070,13 +8071,28 @@ async function mbOpenReleases(mediaType, tmdbId, requestID) {
     mbBody.querySelectorAll("[data-pick-grab]").forEach((btn) => {
       btn.addEventListener("click", async () => {
         const rel = mbLib.pickerReleases[parseInt(btn.dataset.pickGrab, 10)];
-        if (!rel) return;
+        if (!rel || btn.dataset.busy === "1" || btn.dataset.done === "1") return;
+        btn.dataset.busy = "1";
+        btn.disabled = true;
+        btn.classList.add("is-busy");
+        btn.textContent = "Adding…";
+        mbSay(`Adding ${rel.quality.name || "release"} to Transmission…`);
         try {
           await api("api/rr/grab", { method: "POST", body: JSON.stringify({ id: itemID, hash: rel.hash, season, force: true }) });
           if (requestID) await api("api/rr/requests/status", { method: "POST", body: JSON.stringify({ id: requestID, status: "approved", skipSearch: true }) });
-          mbSay(`Grabbed ${rel.quality.name}`);
-          await back();
-        } catch (err) { mbSay(err.message, true); }
+          btn.dataset.busy = "0";
+          btn.dataset.done = "1";
+          btn.classList.remove("is-busy");
+          btn.classList.add("is-added");
+          btn.textContent = "Added";
+          mbSay(`Added to Transmission: ${rel.title}`);
+        } catch (err) {
+          btn.dataset.busy = "0";
+          btn.disabled = false;
+          btn.classList.remove("is-busy");
+          btn.textContent = "Grab";
+          mbSay(err.message, true);
+        }
       });
     });
   } catch (err) {

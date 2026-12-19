@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestSearchTorznabParsesFeed(t *testing.T) {
@@ -51,6 +52,40 @@ func TestSearchYTSAndAPIBay(t *testing.T) {
 	rels, err = searchAPIBay(context.Background(), Indexer{ID: "apibay", Name: "TPB", Kind: "apibay", URL: apibay.URL}, SearchQuery{Title: "Film", MediaType: "movie", Year: 2021}, 50)
 	if err != nil || len(rels) != 1 || rels[0].Seeders != 17 || rels[0].Hash != "dddddddddddddddddddddddddddddddddddddddd" {
 		t.Fatalf("apibay %v %+v", err, rels)
+	}
+}
+
+func TestSearchReleasesReturnsEarlyAndCaches(t *testing.T) {
+	feed := `<?xml version="1.0"?><rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>
+	<item><title>Film.2021.1080p.WEB-DL.x264-GRP</title><guid>abc</guid>
+	<link>https://example.test/download/1</link><size>4294967296</size>
+	<torznab:attr name="infohash" value="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"/>
+	<torznab:attr name="seeders" value="42"/><torznab:attr name="category" value="2000"/></item>
+	</channel></rss>`
+	fast := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(feed))
+	}))
+	defer fast.Close()
+	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+	}))
+	defer slow.Close()
+	indexers := &IndexerStore{items: []Indexer{
+		{ID: "fast", Name: "Fast", Kind: "torznab", URL: fast.URL, APIPath: "/api", Enabled: true},
+		{ID: "slow", Name: "Slow", Kind: "torznab", URL: slow.URL, APIPath: "/api", Enabled: true},
+	}}
+	s := &server{indexers: indexers}
+	start := time.Now()
+	rels, errs := s.searchReleases(context.Background(), SearchQuery{Title: "Film", MediaType: "movie"}, 50)
+	if elapsed := time.Since(start); elapsed > 4*time.Second {
+		t.Fatalf("search waited %s for the slow indexer", elapsed)
+	}
+	if len(rels) != 1 || rels[0].Seeders != 42 {
+		t.Fatalf("releases = %+v, errs = %v", rels, errs)
+	}
+	cached, ok := s.releaseByHash(rels[0].Hash)
+	if !ok || cached.Title != rels[0].Title || cached.Magnet == "" {
+		t.Fatalf("cached release = %+v, %v", cached, ok)
 	}
 }
 

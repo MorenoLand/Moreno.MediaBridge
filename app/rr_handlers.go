@@ -444,22 +444,27 @@ func (s *server) handleRRGrab(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 	defer cancel()
-	q := SearchQuery{
-		Title: item.Title, MediaType: item.MediaType, Year: item.Year,
-		IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: body.Season, Episode: body.Episode,
-	}
-	releases, _ := s.searchReleases(ctx, q, 100)
 	lib, _ := s.jellyfinLibrary(ctx)
 	profile := profileFor(item.ProfileID)
 	var chosen Release
 	found := false
-	for _, rel := range releases {
-		if !strings.EqualFold(rel.Hash, body.Hash) {
-			continue
-		}
-		chosen = evaluateRelease(rel, item, profile, lib, s.rrLimits())
+	if cached, ok := s.releaseByHash(body.Hash); ok {
+		chosen = evaluateRelease(cached, item, profile, lib, s.rrLimits())
 		found = true
-		break
+	} else {
+		q := SearchQuery{
+			Title: item.Title, MediaType: item.MediaType, Year: item.Year,
+			IMDB: item.IMDBID, TMDB: item.TMDBID, TVDB: item.TVDBID, Season: body.Season, Episode: body.Episode,
+		}
+		releases, _ := s.searchReleases(ctx, q, 100)
+		for _, rel := range releases {
+			if !strings.EqualFold(rel.Hash, body.Hash) {
+				continue
+			}
+			chosen = evaluateRelease(rel, item, profile, lib, s.rrLimits())
+			found = true
+			break
+		}
 	}
 	if !found {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "that release is no longer offered by the indexers"})

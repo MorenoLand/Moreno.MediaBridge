@@ -2943,6 +2943,7 @@ body.is-embedded .login-wrap {
 .findrr-chip.on { color: #fff; background: rgba(88, 166, 255, 0.2); border-color: rgba(88, 166, 255, 0.45); }
 .findrr-msg { margin: 8px 18px 0; color: var(--muted); font-size: 12px; flex: none; }
 .findrr-msg.error { color: #ff7b72; }
+.findrr-msg.bad { color: #ff7b72; }
 .findrr-results { flex: 1; min-height: 0; overflow-y: auto; padding: 6px 18px 16px; }
 .findrr-row {
   display: flex;
@@ -3356,6 +3357,8 @@ body.is-embedded .login-wrap {
 .pick-item .rr-item-actions { gap: 5px; margin-top: auto; }
 .pick-item .rr-item-actions .rr-badge { margin: 0; }
 .pick-item .ghost-btn { padding: 3px 8px; font-size: 11px; }
+.pick-item .ghost-btn.is-busy { opacity: 0.75; cursor: wait; }
+.pick-item .ghost-btn.is-added { color: #7ee787; border-color: rgba(126, 231, 135, 0.45); opacity: 1; }
 .rr-detail-back { margin-bottom: 10px; }
 .rr-detail-hero {
   display: flex;

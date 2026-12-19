@@ -141,6 +141,54 @@ func TestRRRequestAvailabilityAndPermissions(t *testing.T) {
 	}
 }
 
+func TestRRGrabUsesCachedRelease(t *testing.T) {
+	srv, cookies := testHandlerServer(t, true)
+	srv.cfg.Jellyfin.APIKey = ""
+	srv.indexers = &IndexerStore{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Transmission-Session-Id") == "" {
+			w.Header().Set("X-Transmission-Session-Id", "probe")
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		var req struct {
+			Method string `json:"method"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		if req.Method == "torrent-add" {
+			_, _ = w.Write([]byte(`{"result":"success","arguments":{"torrent-added":{"id":9,"name":"Film"}}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"result":"success","arguments":{}}`))
+	}))
+	defer ts.Close()
+	srv.transmission = NewTransmissionClient(ts.URL)
+	const hash = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+	rel := Release{
+		Title: "Film.2021.720p.WEB-DL.x264-GRP", Hash: hash, Magnet: buildMagnet(hash, "Film"),
+		Size: 1 << 30, Seeders: 10, IndexerID: "torrentio", Indexer: "Torrentio", Category: 2000,
+	}
+	rel.Parsed = parseReleaseName(rel.Title)
+	rel.Quality = qualityFromName(rel.Parsed)
+	srv.rememberReleases([]Release{rel})
+	if err := srv.catalog.Upsert(CatalogItem{ID: "movie:1", MediaType: "movie", TMDBID: 1, Title: "Film", Year: 2021, Monitored: true}); err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "/api/rr/grab", strings.NewReader(`{"id":"movie:1","hash":"`+hash+`","force":true}`))
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	srv.handleRRGrab(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("grab: %d %s", rec.Code, rec.Body.String())
+	}
+	dl, ok := srv.downloads.Get(hash)
+	if !ok || dl.TorrentID != 9 || dl.Status != "grabbed" {
+		t.Fatalf("download = %+v, %v", dl, ok)
+	}
+}
+
 func TestRRLimitsSave(t *testing.T) {
 	srv, cookies := testHandlerServer(t, true)
 	srv.configFile = t.TempDir() + "/config.json"
