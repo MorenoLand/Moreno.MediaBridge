@@ -1,4 +1,4 @@
-# Jellyfin-authenticated downloads, library automation, and requests dashboard for Transmission
+This is a Jellyfin-authenticated dashboard for managing Transmission downloads, library automation, and requests, served as one Go binary with embedded web assets.
 
 Sign in with your **Jellyfin** account, manage what is downloading, and pull movies
 or whole seasons from remote Jellyfin servers into staging for Radarr/Sonarr —

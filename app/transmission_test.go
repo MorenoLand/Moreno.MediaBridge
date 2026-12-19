@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 )
 
 type fakeTransmission struct {
@@ -82,6 +84,85 @@ func TestEnforceNoSeedingBlocksUploadsAndStopsFinishedTorrents(t *testing.T) {
 	}
 	if f.torrentSet["uploadLimited"] != true || f.torrentSet["uploadLimit"] != 0.0 {
 		t.Fatalf("torrent-set %v", f.torrentSet)
+	}
+}
+
+func TestTorrentsPayloadRefreshesAfterCacheWindow(t *testing.T) {
+	var mu sync.Mutex
+	list := `[{"id":4,"name":"Cast Away","percentDone":0.08,"totalSize":1185,"downloadedEver":100,"peersConnected":13,"status":4,"rateDownload":10}]`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("X-Transmission-Session-Id") == "" {
+			w.Header().Set("X-Transmission-Session-Id", "probe")
+			w.WriteHeader(http.StatusConflict)
+			return
+		}
+		var req struct {
+			Method string `json:"method"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch req.Method {
+		case "torrent-get":
+			mu.Lock()
+			body := list
+			mu.Unlock()
+			_, _ = w.Write([]byte(`{"result":"success","arguments":{"torrents":` + body + `}}`))
+		case "session-stats":
+			_, _ = w.Write([]byte(`{"result":"success","arguments":{"torrentCount":2,"activeTorrentCount":2,"pausedTorrentCount":0,"downloadSpeed":1234,"uploadSpeed":0}}`))
+		case "session-get":
+			_, _ = w.Write([]byte(`{"result":"success","arguments":{"version":"4.1.3","download-dir-free-space":9000}}`))
+		default:
+			_, _ = w.Write([]byte(`{"result":"success"}`))
+		}
+	}))
+	defer srv.Close()
+
+	cfg := Config{Transmission: TransmissionConfig{URL: srv.URL, PollSeconds: 3}}
+	s := &server{cfg: cfg, transmission: NewTransmissionClient(srv.URL), arrs: newArrTracker(cfg), remoteJobs: NewRemoteManager("")}
+	s.seedingSweepAt = time.Now()
+	first, err := s.torrentsPayload(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first["count"] != 1 {
+		t.Fatalf("first count = %v, want 1", first["count"])
+	}
+	sess, ok := first["session"].(SessionInfo)
+	if !ok || sess.Version != "4.1.3" || sess.DownloadSpeed != 1234 {
+		t.Fatalf("session = %#v", first["session"])
+	}
+	s.torrentsMu.Lock()
+	cachedAt := s.torrentsAt
+	s.torrentsMu.Unlock()
+
+	mu.Lock()
+	list = `[{"id":4,"name":"Cast Away","percentDone":0.09,"totalSize":1185,"downloadedEver":110,"peersConnected":13,"status":4},{"id":5,"name":"Cast Away (2000)","percentDone":0.02,"totalSize":997,"downloadedEver":20,"peersConnected":4,"status":4}]`
+	mu.Unlock()
+	second, err := s.torrentsPayload(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second["count"] != 1 {
+		t.Fatalf("cached count = %v, want the still-cached single torrent", second["count"])
+	}
+	s.torrentsMu.Lock()
+	afterCached := s.torrentsAt
+	s.torrentsMu.Unlock()
+	if !afterCached.Equal(cachedAt) {
+		t.Fatal("serving a cached list must not extend its timestamp")
+	}
+
+	s.torrentsMu.Lock()
+	s.torrentsAt = time.Now().Add(-11 * time.Second)
+	s.torrentsMu.Unlock()
+	third, err := s.torrentsPayload(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third["count"] != 2 {
+		t.Fatalf("refreshed count = %v, want 2", third["count"])
 	}
 }
 

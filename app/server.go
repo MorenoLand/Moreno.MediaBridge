@@ -886,6 +886,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 	torrents := s.torrentsCache()
 	backoffUntil, lastErr := s.txState()
 	var txErr error
+	fetched := false
 	if lastErr != "" {
 		txErr = errors.New(lastErr)
 	}
@@ -903,6 +904,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 				torrents = fresh
 				txErr = nil
 				s.txSuccess()
+				fetched = true
 			} else {
 				txErr = err
 				s.txFailed(err)
@@ -925,7 +927,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 			torrents[i].MediaType = art.MediaType
 		}
 	}
-	if txErr == nil {
+	if fetched {
 		s.cacheTorrents(torrents)
 	}
 
@@ -959,7 +961,7 @@ func (s *server) torrentsPayload(ctx context.Context) (map[string]any, error) {
 	if txErr != nil && poll < 10 {
 		poll = 10
 	}
-	var session any
+	session := s.sessionInfo(reqCtx)
 	remoteBatches := s.remoteJobs.Batches()
 	for i := range remoteBatches {
 		if art, ok := s.artwork.Get("remote:"+remoteBatches[i].ID, remoteBatches[i].Title); ok {

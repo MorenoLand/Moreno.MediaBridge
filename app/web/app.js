@@ -4466,28 +4466,29 @@ let movieLive = null;
 // first build and every update, so the two cannot disagree about which rows
 // there are.
 function movieStatRows(t, d) {
+  const x = d || t;
   const rows = [
-    ["Size", bytes(t.totalSize)],
-    ["Downloaded", bytes(d ? d.downloadedEver : t.downloadedEver)],
+    ["Size", bytes(x.totalSize)],
+    ["Downloaded", bytes(x.downloadedEver)],
   ];
   if (d) {
     rows.push(["Uploaded", bytes(d.uploadedEver)]);
     rows.push(["Ratio", ratioFmt(d.uploadRatio)]);
   }
-  rows.push(["Down speed", rate(t.rateDownload)]);
-  rows.push(["Up speed", rate(t.rateUpload)]);
-  const left = eta(t.eta);
+  rows.push(["Down speed", rate(x.rateDownload)]);
+  rows.push(["Up speed", rate(x.rateUpload)]);
+  const left = eta(x.eta);
   if (left) rows.push(["ETA", left]);
   rows.push(["Seeds", countOrDash(t.seeders)]);
-  rows.push(["Peers", String(t.peersConnected || 0)]);
-  if (t.queuePosition > 0) rows.push(["Queue", `#${t.queuePosition}`]);
+  rows.push(["Peers", String(x.peersConnected || 0)]);
+  if (x.queuePosition > 0) rows.push(["Queue", `#${x.queuePosition}`]);
   if (d) {
     rows.push(["Added", dateFmt(d.addedDate)]);
     rows.push(["Last active", dateFmt(d.activityDate)]);
   }
-  rows.push(["Location", t.downloadDir || "–"]);
-  if (t.labels && t.labels.length) rows.push(["Labels", t.labels.join(", ")]);
-  if (t.hashString) rows.push(["Hash", String(t.hashString).slice(0, 16)]);
+  rows.push(["Location", x.downloadDir || "–"]);
+  if (x.labels && x.labels.length) rows.push(["Labels", x.labels.join(", ")]);
+  if (x.hashString) rows.push(["Hash", String(x.hashString).slice(0, 16)]);
   return rows;
 }
 
@@ -4551,6 +4552,7 @@ function syncMovieWarn(box, L, t) {
 function movieContent(t, art, d) {
   const box = document.createElement("div");
   if (!t) return box;
+  const live = d || t;
 
   // No hero, and no title. Both are on the case standing beside this panel: the
   // poster on its front, the title six inches high on its face, the synopsis
@@ -4563,17 +4565,17 @@ function movieContent(t, art, d) {
   const state = document.createElement("div");
   state.className = "movie-state";
   const dot = document.createElement("span");
-  dot.className = "movie-dot state-" + statusClass(t);
+  dot.className = "movie-dot state-" + statusClass(live);
   state.appendChild(dot);
   const stateWord = document.createElement("span");
   stateWord.className = "movie-state-word";
-  stateWord.textContent = statusLabel(t) || "Unknown";
+  stateWord.textContent = statusLabel(live) || "Unknown";
   state.appendChild(stateWord);
   const percent = document.createElement("span");
   percent.className = "movie-state-pct";
   // percentDone is a fraction, and rounding down matches the progress bar
   // under it rather than disagreeing by a point.
-  percent.textContent = `${Math.floor((t.percentDone || 0) * 100)}%`;
+  percent.textContent = `${Math.floor((live.percentDone || 0) * 100)}%`;
   state.appendChild(percent);
   slate.appendChild(state);
 
@@ -4635,11 +4637,11 @@ function movieContent(t, art, d) {
   bar.className = "cellbar";
   const fill = document.createElement("div");
   fill.className = "cellbar-fill";
-  fill.style.width = `${Math.max(0, Math.min(100, Math.floor((t.percentDone || 0) * 100)))}%`;
+  fill.style.width = `${Math.max(0, Math.min(100, Math.floor((live.percentDone || 0) * 100)))}%`;
   bar.appendChild(fill);
   const lab = document.createElement("span");
   lab.className = "cellbar-label";
-  lab.textContent = `${Math.floor((t.percentDone || 0) * 100)}%`;
+  lab.textContent = `${Math.floor((live.percentDone || 0) * 100)}%`;
   bar.appendChild(lab);
   sec.appendChild(bar);
 
@@ -4694,12 +4696,13 @@ function updateMovieLive(t, d) {
   if (!L || !L.box.isConnected || !t) return;
   if (d) L.d = d;
   const dd = L.d;
+  const live = dd || t;
 
   // percentDone is a fraction, and rounding down matches the progress bar
   // under it rather than disagreeing by a point.
-  const pct = Math.floor((t.percentDone || 0) * 100);
-  L.dot.className = "movie-dot state-" + statusClass(t);
-  L.stateWord.textContent = statusLabel(t) || "Unknown";
+  const pct = Math.floor((live.percentDone || 0) * 100);
+  L.dot.className = "movie-dot state-" + statusClass(live);
+  L.stateWord.textContent = statusLabel(live) || "Unknown";
   L.percent.textContent = `${pct}%`;
   L.barFill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
   L.barLabel.textContent = `${pct}%`;
@@ -4726,9 +4729,10 @@ function updateMovieLive(t, d) {
 // polls alongside the list and this is what decides whether the repaint is
 // worth doing at all — repainting the case is a canvas and a texture upload.
 function movieLiveStamp(t, d) {
+  const x = d || t;
   return [
-    t.id, t.status, t.percentDone, t.rateDownload, t.rateUpload, t.eta,
-    t.seeders, t.peersConnected, t.queuePosition, t.downloadedEver,
+    x.id, x.status, x.percentDone, x.rateDownload, x.rateUpload, x.eta,
+    t.seeders, x.peersConnected, x.queuePosition, x.downloadedEver, x.totalSize,
     t.arr ? t.arr.state : "",
     d ? d.uploadedEver : "",
     d ? d.uploadRatio : "",
